@@ -43,9 +43,7 @@ Rectangle {
     function shortTime(iso) { return Qt.formatDateTime(new Date(iso), "dd.MM hh:mm") }
     function num(v, digits) { return v === null || v === undefined ? "—" : (digits ? v.toFixed(digits) : String(v)) }
     function errText(e) {
-        return ({ "not-running": "гра не запущена", "no-access": "немає дозволу: потрібен setcap (див. README)",
-                  "strings-not-found": "дані ще не завантажені грою", "class-not-found": "не знайдено (оновлення гри?)",
-                  "object-not-found": "відкрий вкладку БГ у грі" })[e] || e
+        return ({ "not-running": "гра не запущена" })[e] || e
     }
 
     Column {
