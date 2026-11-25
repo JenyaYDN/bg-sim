@@ -24,7 +24,7 @@ Copy-Item native\bgsim.wasm, native\wincap.ps1 "$OUT\native\"   # wincap.ps1: ra
 
 Write-Host '==> code'
 Copy-Item -Recurse src "$OUT\src"
-Remove-Item "$OUT\src\pool.js", "$OUT\src\worker.js"
+Remove-Item "$OUT\src\pool.js", "$OUT\src\worker.js" -ErrorAction SilentlyContinue   # dev-only (absent in the public repo)
 Copy-Item -Recurse overlay "$OUT\overlay"
 Remove-Item -Recurse "$OUT\overlay\+x11"
 foreach ($m in '@firestone-hs\reference-data', '@firestone-hs\deckstrings', 'rxjs', 'tslib', 'zone.js') {
