@@ -1,0 +1,182 @@
+// BG Sim UI: two click-through overlay panels (prediction, rating/history), a layout editor,
+// and a normal control window (status, settings, quit).
+// `curl -X POST 127.0.0.1:8787/ui/edit` toggles the layout editor, `/ui/show` brings the control window back.
+import QtQuick
+import QtQuick.Window
+
+QtObject {
+    id: app
+    readonly property string api: "http://127.0.0.1:8787"
+    // Wayland app_id = <reversed domain>.<qml binary name> → "bgsim.qml6" (or "bgsim.qml"); KDE/GNOME take the taskbar
+    // icon from the desktop file with that name (install.sh writes it). Must be set before any window is shown.
+    readonly property bool _appId: (Qt.application.domain = "bgsim", true)
+    readonly property int scrW: Qt.application.screens.length ? Qt.application.screens[0].width : 1920
+    readonly property int scrH: Qt.application.screens.length ? Qt.application.screens[0].height : 1080
+
+    property var st: null
+    property var stats: null
+    property bool online: false
+    property bool edit: false
+    property int lastEditSeq: -1
+    property int lastShowSeq: -1
+    property bool layoutLoaded: false
+    // panels only while Hearthstone (or BG Sim itself) is the active window — the daemon reports Hearthstone as hsActive
+    // (Windows: wincap fg; Linux: xprop _NET_ACTIVE_WINDOW); our own focused window counts via Qt.application.state
+    readonly property bool panelsAllowed: !settings.panelsOnlyWhenHsActive || !st || st.hsActive !== false
+                                          || Qt.application.state === Qt.ApplicationActive
+    property var ratingSources: ["ocr", "off"]  // what this platform supports
+    property string versionText: ""  // "v0.1" (from the daemon: package.json)
+
+    function showControl() { app.control.show(); app.control.raise(); app.control.requestActivate() }
+
+    // tray icon (TrayIcon.qml); created dynamically so that a missing Qt.labs.platform module only loses the tray
+    property var tray: null
+    Component.onCompleted: {
+        var c = Qt.createComponent("TrayIcon.qml")
+        if (c.status === Component.Ready) tray = c.createObject(app, { app: app })
+        else console.warn("[bg-sim] no tray icon: " + c.errorString())
+    }
+    property var settings: ({ showPrediction: true, showStats: true, statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
+
+    // layout (logical px from the top-left screen corner; s = scale)
+    property real predX: 20;  property real predY: 240; property real predS: 1
+    property real statsX: scrW - 320; property real statsY: 90; property real statsS: 1
+
+    // keep a panel fully on screen (a layout saved on a bigger / unscaled screen may point outside this one)
+    function cx(x, w) { return Math.max(0, Math.min(x, scrW - w)) }
+    function cy(y, h) { return Math.max(0, Math.min(y, scrH - h)) }
+
+    function defaults() {
+        predX = 20; predY = 240; predS = 1
+        statsX = scrW - 320; statsY = 90; statsS = 1
+    }
+    function layoutJson() {
+        return { pred: { x: predX, y: predY, s: predS }, stats: { x: statsX, y: statsY, s: statsS } }
+    }
+    function applyLayout(l) {
+        if (!l) return
+        if (l.pred) { predX = l.pred.x; predY = l.pred.y; predS = l.pred.s || 1 }
+        if (l.stats) { statsX = l.stats.x; statsY = l.stats.y; statsS = l.stats.s || 1 }
+    }
+    function post(path, body) {
+        var x = new XMLHttpRequest()
+        x.open("POST", api + path)
+        x.setRequestHeader("Content-Type", "application/json")
+        x.send(body === undefined ? "" : JSON.stringify(body))
+        return x
+    }
+    function save() { post("/ui", layoutJson()) }
+    function get(path, cb) {
+        var x = new XMLHttpRequest()
+        x.onreadystatechange = function () {
+            if (x.readyState !== XMLHttpRequest.DONE) return
+            if (x.status === 200) { try { cb(JSON.parse(x.responseText)) } catch (e) {} }
+            else if (path === "/state") app.online = false
+        }
+        x.open("GET", api + path)
+        x.send()
+    }
+    function setEdit(on) {
+        if (edit && !on) save()
+        edit = on
+    }
+    function setSetting(key, value) {
+        var s = Object.assign({}, settings)
+        s[key] = value
+        settings = s
+        var patch = {}; patch[key] = value
+        post("/settings", patch)
+    }
+    function quit() {
+        if (edit) save()
+        var x = post("/quit")
+        x.onreadystatechange = function () { if (x.readyState === XMLHttpRequest.DONE) Qt.quit() }
+        quitFallback.start()
+    }
+    property Timer quitFallback: Timer { interval: 1500; onTriggered: Qt.quit() }
+
+    property Timer pollState: Timer {
+        interval: 250; running: true; repeat: true; triggeredOnStart: true
+        onTriggered: app.get("/state", function (j) { app.st = j; app.online = true })
+    }
+    property Timer pollSlow: Timer {
+        interval: 1000; running: true; repeat: true; triggeredOnStart: true
+        onTriggered: {
+            app.get("/stats", function (j) { app.stats = j })
+            app.get("/ui", function (j) {
+                if (j.settings) app.settings = j.settings
+                if (j.ratingSources) app.ratingSources = j.ratingSources
+                if (j.version) app.versionText = j.version
+                if (!app.layoutLoaded) { app.applyLayout(j.layout); app.layoutLoaded = true; app.lastEditSeq = j.editSeq; app.lastShowSeq = j.showSeq; return }
+                if (j.editSeq !== app.lastEditSeq) { app.lastEditSeq = j.editSeq; app.setEdit(!app.edit) }
+                if (j.showSeq !== app.lastShowSeq) { app.lastShowSeq = j.showSeq; app.showControl() }
+            })
+        }
+    }
+
+    // ---- overlay panels ----
+    property PanelWindow predWin: PanelWindow {
+        scopeName: "bg-sim-prediction"
+        visible: (app.settings.showPrediction && app.panelsAllowed) || app.edit
+        px: app.cx(app.predX, width); py: app.cy(app.predY, height); s: app.predS
+        PredictionPanel { k: app.predS; st: app.st; online: app.online; forceShow: app.edit }
+    }
+    // clickable (click = Session <-> Last 10). The whole window disappears during combat so it never eats clicks then.
+    property PanelWindow statsWin: PanelWindow {
+        scopeName: "bg-sim-stats"
+        clickable: true
+        visible: app.edit || (app.settings.showStats && app.panelsAllowed && app.online && !!app.stats && !app.stats.inCombat)
+        px: app.cx(app.statsX, width); py: app.cy(app.statsY, height); s: app.statsS
+        StatsPanel {
+            k: app.statsS; st: app.stats; online: app.online; forceShow: app.edit; view: app.settings.statsView || "auto"
+            onToggleRequested: (showingSession) => app.setSetting("statsView", showingSession ? "last10" : "session")
+        }
+    }
+
+    // ---- layout editor: full-screen, takes input only while editing ----
+    property Window editWin: EditorWindow {
+        visible: app.edit
+
+        Item {
+            anchors.fill: parent
+            focus: true
+            Keys.onEscapePressed: app.setEdit(false)
+
+            EditFrame {
+                visible: app.settings.showPrediction
+                label: "Прогноз бою"
+                fx: app.cx(app.predX, width); fy: app.cy(app.predY, height); fs: app.predS
+                baseW: app.predWin.panel ? app.predWin.panel.width / app.predS : 340
+                baseH: app.predWin.panel ? app.predWin.panel.height / app.predS : 200
+                onMoved: (x, y) => { app.predX = x; app.predY = y }
+                onScaled: (s) => app.predS = s
+            }
+            EditFrame {
+                visible: app.settings.showStats
+                label: "Рейтинг та історія"
+                fx: app.cx(app.statsX, width); fy: app.cy(app.statsY, height); fs: app.statsS
+                baseW: app.statsWin.panel ? app.statsWin.panel.width / app.statsS : 300
+                baseH: app.statsWin.panel ? app.statsWin.panel.height / app.statsS : 300
+                onMoved: (x, y) => { app.statsX = x; app.statsY = y }
+                onScaled: (s) => app.statsS = s
+            }
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 24
+                width: bar.implicitWidth + 24; height: bar.implicitHeight + 16
+                radius: 10; color: "#f20f1318"; border.color: "#60ffffff"
+                Row {
+                    id: bar; anchors.centerIn: parent; spacing: 12
+                    Text { anchors.verticalCenter: parent.verticalCenter; color: "#cbd5e1"; font.pixelSize: 13
+                           text: "Перетягуй панелі · кут або коліщатко — розмір · Esc — вийти" }
+                    PanelButton { text: "Скинути"; onClicked: app.defaults() }
+                    PanelButton { text: "Готово"; primary: true; onClicked: app.setEdit(false) }
+                }
+            }
+        }
+    }
+
+    // ---- normal desktop window: status, settings, quit ----
+    property ControlWindow control: ControlWindow { app: app }
+}

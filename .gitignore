@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+native/bgsim
+native/bgsim.exe
+native/bgsim.wasm
+native/*.tmp
+native/*.tmp.wasm
+native/bgsim.portable
+native/bgsim.local
+*.log
