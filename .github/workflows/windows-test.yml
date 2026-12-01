@@ -2,6 +2,7 @@
 # simulates a few combats with the WebAssembly engine, renders the panels / settings tabs (uk + en) and takes a desktop
 # screenshot. Results (results.json, PNGs, logs) are uploaded as the "windows-test" artifact.
 #   Actions → windows-test → Run workflow (tag = the release to test)
+#   or test an unreleased build: run "release" manually (test build), then windows-test with run_id = that run's id
 name: windows-test
 
 on:
@@ -11,9 +12,14 @@ on:
         description: Release tag to test
         required: true
         default: v0.2.1
+      run_id:
+        description: Optional id of a "release" workflow run to take the installer from (instead of the release)
+        required: false
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   test:
@@ -25,7 +31,14 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p BG-Sim-setup.exe -D dl
+        run: |
+          if ("${{ inputs.run_id }}") {
+            gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -n windows -D art
+            New-Item -ItemType Directory -Force dl | Out-Null
+            Copy-Item (Get-ChildItem art -Recurse -Filter BG-Sim-setup.exe | Select-Object -First 1).FullName dl\
+          } else {
+            gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p BG-Sim-setup.exe -D dl
+          }
       - name: Install (silent, per user)
         shell: pwsh
         run: |

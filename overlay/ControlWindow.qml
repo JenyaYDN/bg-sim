@@ -15,13 +15,23 @@ ApplicationWindow {
     minimumWidth: 400
     visible: true
 
+    // Windows: no system title bar — our own header is the title bar (drag to move, minimize / hide buttons).
+    // Linux keeps the system frame (KDE/GNOME decorations already follow the system theme).
+    readonly property bool customFrame: Qt.platform.os === "windows" || app.customFrame === true
+    flags: customFrame ? (Qt.Window | Qt.FramelessWindowHint) : Qt.Window
+
     // dark theme shared with the overlay panels
     Material.theme: Material.Dark
     Material.accent: "#e8b64c"
     Material.primary: "#272d35"
     Material.background: "#15181d"
     Material.foreground: "#eef1f5"
-    color: "#15181d"
+    color: customFrame ? "transparent" : "#15181d"
+    background: Rectangle {
+        color: "#15181d"
+        radius: w.customFrame ? 10 : 0
+        border.color: w.customFrame ? "#2effffff" : "transparent"; border.width: 1
+    }
     readonly property color raised: "#1e232a"
     readonly property color ink2: "#9aa3ae"
     readonly property color ink3: "#808994"
@@ -61,10 +71,11 @@ ApplicationWindow {
             width: w.width - 32
             spacing: 10
 
-            // ---------------- header ----------------
+            // ---------------- header (the title bar when customFrame) ----------------
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
+                DragHandler { enabled: w.customFrame; target: null; onActiveChanged: if (active) w.startSystemMove() }
                 Image { source: "bgsim.png"; sourceSize.width: 32; sourceSize.height: 32; Layout.preferredWidth: 32; Layout.preferredHeight: 32 }
                 ColumnLayout {
                     spacing: 0
@@ -86,6 +97,14 @@ ApplicationWindow {
                             text: !w.status ? tx("сервіс не відповідає") : w.status.inGame ? tx("у грі") : w.status.hearthstone.running ? tx("гра запущена") : tx("гра не запущена")
                         }
                     }
+                }
+                Row {
+                    visible: w.customFrame
+                    spacing: 2
+                    Layout.alignment: Qt.AlignTop
+                    Layout.topMargin: -4; Layout.rightMargin: -6
+                    TitleButton { glyph: "—"; onClicked: w.showMinimized() }
+                    TitleButton { glyph: "✕"; danger: true; onClicked: w.hide() }
                 }
             }
 
@@ -356,5 +375,20 @@ ApplicationWindow {
             from: nr.from; to: nr.to; stepSize: nr.stepSize; value: nr.value
             onValueModified: nr.modified(value)
         }
+    }
+
+    // a title-bar button (minimize / close) for the custom frame
+    component TitleButton: Rectangle {
+        id: tb
+        property string glyph: ""
+        property bool danger: false
+        signal clicked()
+        width: 32; height: 28; radius: 6
+        color: ma.containsMouse ? (danger ? "#dc3c3d" : "#2a3038") : "transparent"
+        Text {
+            anchors.centerIn: parent; text: tb.glyph; font.pixelSize: 13
+            color: ma.containsMouse && tb.danger ? "#ffffff" : w.ink2
+        }
+        MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: tb.clicked() }
     }
 }
