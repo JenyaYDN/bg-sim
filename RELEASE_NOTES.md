@@ -8,6 +8,7 @@
 - New **Buffs** panel: Tavern spell bonus, Blood Gems, free refreshes, Undead Attack, Elemental/Pirate buffs, Beetles, Automatons and more — only what is above the base value.
 - More combat effects: hero powers of Jim Raynor (Battlecruiser upgrades), Artanis, Kerrigan, Sneed, Rokara, Rakanishu; Start of Combat Tavern spells; cards that returned to the pool.
 - Linux (KDE Wayland): the BG Sim icon is shown in the title bar and the task bar instead of the Qt logo.
+- Windows: the settings window has its own dark title bar (no white system frame).
 
 **Українська**
 - **Виправлено:** у v0.1.0 / v0.2.0 не відкривалося вікно налаштувань.
@@ -15,6 +16,7 @@
 - Нова панель **«Бафи»**: заклинання таверни, самоцвіти, безкоштовні реролли, атака нежиті та інше.
 - Більше бойових ефектів (сили героїв Jim Raynor, Artanis, Kerrigan, Sneed, Rokara, Rakanishu; заклинання зі Start of Combat).
 - Linux (KDE Wayland): іконка BG Sim у заголовку вікна й на панелі задач.
+- Windows: власна темна верхня панель вікна налаштувань (без білої системної рамки).
 
 ## v0.2.0 — Timewarped Tavern season 2 (BG37)
 
