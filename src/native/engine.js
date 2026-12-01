@@ -9,7 +9,7 @@ const { getEffectiveTechLevel, GameTag } = require('@firestone-hs/reference-data
 const { classify, isCleave } = require('./classify');
 
 const BIN = path.join(__dirname, '..', '..', 'native', process.platform === 'win32' ? 'bgsim.exe' : 'bgsim');
-const F = { TAUNT: 1, DS: 2, POISON: 4, VENOM: 8, REBORN: 16, WINDFURY: 32, MEGAWF: 64, STEALTH: 128, CLEAVE: 256 };
+const F = { TAUNT: 1, DS: 2, POISON: 4, VENOM: 8, REBORN: 16, WINDFURY: 32, MEGAWF: 64, STEALTH: 128, CLEAVE: 256, RESILIENT: 512 };
 // card ids with a native implementation of their combat effect (filled as cards get implemented)
 const FX = { NONE: 0, CTHUN: 1, YSHAARJ: 2, TITUS: 3, DR_BUFF_DEITY: 4, DR_SUMMON: 5, UNDERROT: 6, SKITTERER: 7, SCORPID: 8, NOOP_DR: 9, FISH: 10, BAT: 11,
   GEMS_SELF: 12, REFINER: 13, BONKER: 14, TUSKER: 15, VINEWEAVER: 16,
@@ -20,7 +20,15 @@ const FX = { NONE: 0, CTHUN: 1, YSHAARJ: 2, TITUS: 3, DR_BUFF_DEITY: 4, DR_SUMMO
   PUPPETEER: 54, HOOKTAIL: 55, CZARINA: 56, SHADOW_DOUBT: 57, PROMO_DRAKE: 58, RAVAGER: 59, DEFLECTOR: 60, TYCOON: 61, SALVAGER: 62, STRIKER: 63, AMBER: 64, STRAIGHT_SHOT: 65,
   BOOM: 66, CYCLIST: 67, NADINA: 68, KODO: 69, JAILBIRD: 70, SNAZZY: 71, BILE: 72, SEAFLOOR: 73, GHAST: 74, CHORAL: 75, COSTUME: 76,
   HELLCALLER: 77, SURVIVOR: 78, BRUISER: 79, SKYGOLEM: 80,
-  TW_DRAGONLING: 81, TW_GREENSKEEPER: 82, TW_DEATHSWARMER: 83, TW_PIPER: 84, TW_SAUROLISK: 85, TW_BASSGILL: 86, TW_SCOURFIN: 87, TW_RAGNAROS: 88, TW_GEOMANCER: 89, TW_JAZZER: 90, TW_EMBALMER: 91, TW_REDWHELP: 92, TW_HYENA: 93, TW_CHIMERA: 94, TW_GEIST: 95, TW_CHAMELEON: 96, TW_JUNGLEKING: 97, TW_DUSKMAW: 98, TW_BONKER: 99, TW_SEAGLASS: 100, TW_WARGHOUL: 101, TW_MRRRGLR: 102, TW_PEGGY: 103, TW_TIDERAZOR: 104, TW_TAMUZO: 105, TW_IMMORTAL: 106, TW_WHIRLOTRON: 107, TW_LILQUILBOAR: 108, TW_GHOULACABRA: 109, TW_GEMSPLITTER: 110, TW_DEADSTOMPER: 111, TW_CARETAKER: 112, TW_HAWKSTRIDER: 113, TW_ICKYIMP: 114, TW_STONEDRAKE: 115, TW_COLLECTOR: 116, TW_HAG: 117, TW_MYTHRAX: 118, TW_NESTSWARMER: 119 };
+  TW_DRAGONLING: 81, TW_GREENSKEEPER: 82, TW_DEATHSWARMER: 83, TW_PIPER: 84, TW_SAUROLISK: 85, TW_BASSGILL: 86, TW_SCOURFIN: 87, TW_RAGNAROS: 88, TW_GEOMANCER: 89, TW_JAZZER: 90, TW_EMBALMER: 91, TW_REDWHELP: 92, TW_HYENA: 93, TW_CHIMERA: 94, TW_GEIST: 95, TW_CHAMELEON: 96, TW_JUNGLEKING: 97, TW_DUSKMAW: 98, TW_BONKER: 99, TW_SEAGLASS: 100, TW_WARGHOUL: 101, TW_MRRRGLR: 102, TW_PEGGY: 103, TW_TIDERAZOR: 104, TW_TAMUZO: 105, TW_IMMORTAL: 106, TW_WHIRLOTRON: 107, TW_LILQUILBOAR: 108, TW_GHOULACABRA: 109, TW_GEMSPLITTER: 110, TW_DEADSTOMPER: 111, TW_CARETAKER: 112, TW_HAWKSTRIDER: 113, TW_ICKYIMP: 114, TW_STONEDRAKE: 115, TW_COLLECTOR: 116, TW_HAG: 117, TW_MYTHRAX: 118, TW_NESTSWARMER: 119,
+  // BG37
+  LAND_UPHEAVER: 120, PROTO_BUILDER: 121, HAMMER_HERO: 122, SARONITE: 123, CRYPT_CRAWLER: 124, TAINTED: 125, EYESTALK: 126, INFESTOR: 127,
+  PREACHER: 128, HARDLIGHT: 129, MECHEREL: 130, DEFENSE_MECH: 131, NAPPER: 132, WARDEN: 133, REPLICATOR: 134, SHACKLED: 135, DJINNI: 136,
+  DUELIST: 137, GEOPRIESTESS: 138, SERGEANT: 139, PHALANX: 140, TW_GNAWER: 141, SPAWN_NZOTH: 142, BUBBLEBOT: 143, EYE_GORATH: 144,
+  LIGHT_GEN: 145, CONTORTIONIST: 146, RIBBITING: 147, SABERCAT: 148, NIGHTMARE: 149, AUTOMATON: 150, NZOTH: 151,
+  KANGOR: 152, DEFLECTOBOT: 153, MACAW: 154, MANTID: 155, PEGGY: 156, PRICKLY: 157, THUNDER_ABOM: 158, CATACOMB: 159, EVOKER: 160, BLOODSNOUT: 161, TW_GOLDRINN: 162,
+  BATTLECRUISER: 163, COLOSSUS: 164, CARRIER: 165, VOIDRAY: 166, ZERGLING: 167, HYDRALISK: 168, BANELING: 169, LURKER: 170, VIPER: 171,
+  ULTRALISK: 172, SHREDDER: 173, FESTERGUT: 174, NELLIE: 175, TW_SMUGGLER: 176, MUTALISK: 177 };
 // effects that come from enchantments on a minion (bits on the MIN line)
 const ENCH_BITS = {
   BG36_MidGameEffect_000t9e2: 1,   // Admiration: SoC gain the Attack of the minion to the left
@@ -41,6 +49,9 @@ const ENCH_BITS = {
   BG36_MidGameEffect_000t29te: 32768, // Death's Embrace: +1/+1 for each friendly Deathrattle triggered
   BG25_HERO_103pe: 65536,            // Impending Death: Rapid Reanimation's target
   BG30_MagicItem_952e: 131072,       // Jarred Frostling: Deathrattle summon a Flourishing Frostling
+  BG22_HERO_001p_t1e: 524288,        // Bru'kan Element: Earth (Deathrattle: summon a 1/1 Elemental)
+  BG21_HERO_030pe: 4194304,          // Sneed's Replicate: Deathrattle summon a random minion from a Tier lower
+  BG31_HERO_801ptje: 2048,           // Battlecruiser Ultra-Capacitor: Reborn with full Health and enchantments
 };
 const GOLEM_TOKEN = 'BG29_864t';
 // hero powers with a combat effect: cardId -> effect code on the HERO line
@@ -48,12 +59,17 @@ const HERO_FX = { BG22_HERO_001p_t2: 1, TB_BaconShop_HP_069: 2, BG22_HERO_002p: 
   TB_BaconShop_HP_019: 10, TB_BaconShop_HP_027: 11, TB_BaconShop_HP_043: 12, TB_BaconShop_HP_037a: 13, TB_BaconShop_HP_061: 14, TB_BaconShop_HP_086: 15,
   BG20_HERO_282p: 16, BG22_HERO_000p_t1: 17, BG22_HERO_000p_t2: 18, BG22_HERO_000p_t3: 19, BG22_HERO_000p_t4: 20,
   BG22_HERO_001p_t1: 21, BG22_HERO_001p_t1_s: 21, BG22_HERO_001p_t3: 22, BG22_HERO_001p_t3_s: 22, BG22_HERO_001p_t4: 23, BG22_HERO_001p_t4_s: 23,
-  TB_BaconShop_HP_017: 24 };  // + Wingmen, Frostwolf Fervor, Sprout It Out!, Stormpike Strength
-const HANDLED_HERO_POWERS = ['BG22_HERO_000p_Alt'];  // Lock and Load (LOCKLOAD line)
+  TB_BaconShop_HP_017: 24, BG20_HERO_100p: 25 };  // + Rokara: after a friendly minion kills an enemy, +1 Attack  // + Wingmen, Frostwolf Fervor, Sprout It Out!, Stormpike Strength
+const HANDLED_HERO_POWERS = ['BG22_HERO_000p_Alt',  // Lock and Load (LOCKLOAD line)
+  'TB_BaconShop_HP_085t',  // Tavern Lighting: Tavern spell bonus (GI line)
+  'BG20_HERO_102p', 'BG21_HERO_000p', 'TB_BaconShop_HP_022e',
+  'BG22_HERO_001p',  // Bru'kan before choosing an Element (the chosen one is in HERO_FX)
+  ...'a b c d e f h i j a2 a3 a4 a5 a6 a7 b2 b3 b4 b5 b6 b7 c2 c3 c4 c5 c6 c7 d2 d3 d4 d5 d6 d7 e2 e3 e4 e5 e6 e7 f2 f3 f4 h2 h3 i2 j2'.split(' ').map((x) => 'BG31_HERO_801pt' + x)];  // Battlecruiser upgrades (cards; effects via enchantments)  // Saurfang / Cariel / Shudderwock: Tavern only
 // classic secrets that trigger when a friendly minion is attacked -> SECRET line codes
 const SECRETS = { TB_Bacon_Secrets_07: 1, TB_Bacon_Secrets_04: 2, TB_Bacon_Secrets_15: 3, TB_Bacon_Secrets_15b: 4,
   TB_Bacon_Secrets_02: 5, TB_Bacon_Secrets_01: 6, TB_Bacon_Secrets_01b: 7,
-  TB_Bacon_Secrets_10: 8, TB_Bacon_Secrets_10b: 9, TB_Bacon_Secrets_08: 10 };  // death phase: Redemption, Better Redemption, Avenge  // Fire Invocation: SoC double your left-most minion's Attack (if used this turn)
+  TB_Bacon_Secrets_10: 8, TB_Bacon_Secrets_10b: 9, TB_Bacon_Secrets_08: 10,
+  BG28_573: 11, BG31_889: 12, BG34_889: 13 };  // Start of Combat Tavern spells: Upper Hand, Sharing is Caring, Brood of Nozdormu  // death phase: Redemption, Better Redemption, Avenge  // Fire Invocation: SoC double your left-most minion's Attack (if used this turn)
 // EFFECTS: cardId -> { fx, p1, p2, token, count }
 const BEETLE = 'BG28_603t', BEETLE_G = 'BG28_603t';  // golden cards summon two regular Beetles (stats come from the source's script data)
 const E = (fx, extra = {}) => ({ fx, p1: 0, p2: 0, token: null, count: 0, ...extra });
@@ -176,13 +192,58 @@ const EFFECTS = {
   ...Object.fromEntries(Object.entries({"BG34_Giant_029": "TW_DRAGONLING", "BG34_Giant_041": "TW_GREENSKEEPER", "BG34_Giant_081": "TW_DEATHSWARMER", "BG34_Giant_069": "TW_PIPER", "BG34_Giant_202": "TW_SAUROLISK", "BG34_Giant_071": "TW_BASSGILL", "BG34_Giant_017": "TW_SCOURFIN", "BG34_Giant_580": "TW_RAGNAROS", "BG34_Giant_305": "TW_GEOMANCER", "BG34_Giant_306": "TW_JAZZER", "BG34_Giant_332": "TW_EMBALMER", "BG34_Giant_091": "TW_REDWHELP", "BG34_Giant_581": "TW_HYENA", "BG34_Giant_679": "TW_CHIMERA", "BG34_Giant_034": "TW_GEIST", "BG34_Giant_042": "TW_CHAMELEON", "BG34_PreMadeChamp_004": "TW_JUNGLEKING", "BG34_PreMadeChamp_020": "TW_DUSKMAW", "BG34_Giant_102": "TW_BONKER", "BG34_Giant_110": "TW_SEAGLASS", "BG34_Giant_331": "TW_WARGHOUL", "BG34_Giant_321": "TW_MRRRGLR", "BG34_Giant_327": "TW_PEGGY", "BG34_Giant_328": "TW_TIDERAZOR", "BG34_Giant_595": "TW_TAMUZO", "BG34_Giant_597": "TW_IMMORTAL", "BG34_Giant_599": "TW_WHIRLOTRON", "BG34_Giant_608": "TW_LILQUILBOAR", "BG34_Giant_609": "TW_GHOULACABRA", "BG34_Giant_644": "TW_GEMSPLITTER", "BG34_Giant_654": "TW_DEADSTOMPER", "BG34_Giant_618": "TW_CARETAKER", "BG34_Giant_370": "TW_HAWKSTRIDER", "BG34_Giant_674": "TW_ICKYIMP", "BG34_Giant_675": "TW_STONEDRAKE", "BG34_Giant_680": "TW_COLLECTOR", "BG34_Giant_342": "TW_HAG", "BG34_Giant_684": "TW_MYTHRAX", "BG34_Giant_687": "TW_NESTSWARMER"}).flatMap(([id, fx]) => [[id, E(FX[fx], { p1: 1 })], [id + '_G', E(FX[fx], { p1: 2 })]])),
   ...Object.fromEntries(['BG34_Giant_204', 'BG34_Giant_304', 'BG34_Giant_584', 'BG34_PreMadeChamp_031', 'BG34_PreMadeChamp_067', 'BG34_Giant_325',
     'BG34_PreMadeChamp_091', 'BG34_Giant_330'].flatMap((id) => [[id, E(FX.NOOP_DR)], [id + '_G', E(FX.NOOP_DR)]])),  // Timewarped: Deathrattle get a card / gold
+  // BG37 (p1 = 2 for golden where the effect repeats)
+  ...Object.fromEntries(Object.entries({ BG37_014: 'LAND_UPHEAVER', BG37_019: 'HAMMER_HERO', BG37_039: 'SARONITE', BG37_042: 'CRYPT_CRAWLER',
+    BG37_049: 'TAINTED', BG37_050: 'EYESTALK', BG37_054: 'PREACHER', BG37_176: 'HARDLIGHT', BG37_181: 'MECHEREL', BG37_182: 'DEFENSE_MECH',
+    BG37_006: 'NAPPER', BG37_510: 'WARDEN', BG37_876: 'SHACKLED', BG37_887: 'DJINNI', BG37_888: 'DUELIST', BG37_034: 'GEOPRIESTESS',
+    BG37_Giant_820: 'SERGEANT', BG37_Giant_894: 'PHALANX', BG37_Giant_303: 'TW_GNAWER', BG37_Giant_531: 'SPAWN_NZOTH', BG37_Giant_172: 'BUBBLEBOT',
+    BG37_Giant_534: 'EYE_GORATH', BG37_178: 'LIGHT_GEN', BG37_Giant_806: 'CONTORTIONIST', BG37_323: 'RIBBITING', BG37_Giant_823: 'SABERCAT',
+    BG37_Giant_822: 'NIGHTMARE', BG_TTN_401: 'AUTOMATON', BGFYM_009: 'NZOTH' })
+    .flatMap(([id, fx]) => [[id, E(FX[fx], { p1: 1 })], [id + '_G', E(FX[fx], { p1: 2 })]])),
+  // hero-power minions: Raynor's Battlecruiser, Artanis' Protoss, Kerrigan's Zerg, Sneed's Shredder (p1 = 2 golden)
+  ...Object.fromEntries(Object.entries({ BG31_HERO_801pt: 'BATTLECRUISER', BG31_HERO_802pt: 'COLOSSUS', BG31_HERO_802pt1: 'CARRIER',
+    BG31_HERO_802pt4: 'TW_IMMORTAL', BG31_HERO_802pt5: 'VOIDRAY', BG31_HERO_811t2: 'ZERGLING', BG31_HERO_811t4: 'HYDRALISK',
+    BG31_HERO_811t5: 'BANELING', BG31_HERO_811t6: 'MUTALISK', BG31_HERO_811t7: 'LURKER', BG31_HERO_811t8: 'VIPER', BG31_HERO_811t10: 'ULTRALISK',
+    BG21_HERO_030t: 'SHREDDER', BG34_Giant_590: 'FESTERGUT', BG25_HERO_100_Buddy: 'FESTERGUT', BG34_Giant_074t: 'NELLIE', BG34_Giant_064: 'TW_SMUGGLER' })
+    .flatMap(([id, fx]) => [[id, E(FX[fx], { p1: 1 })], [id + '_G', E(FX[fx], { p1: 2 })]])),
+  // older cards back in the pool with BG37
+  BGS_012: E(FX.KANGOR, { p1: 1 }), TB_BaconUps_087: E(FX.KANGOR, { p1: 2 }),                 // Kangor's Apprentice
+  BGS_071: E(FX.DEFLECTOBOT), TB_BaconUps_123: E(FX.DEFLECTOBOT),                             // Deflect-o-Bot
+  BGS_078: E(FX.MACAW, { p1: 1 }), TB_BaconUps_135: E(FX.MACAW, { p1: 2 }),                   // Monstrous Macaw
+  BG22_402: E(FX.MANTID, { p1: 1 }), BG22_402_G: E(FX.MANTID, { p1: 2 }),                     // Mantid Queen
+  BG25_032: E(FX.PEGGY, { p1: 1 }), BG25_032_G: E(FX.PEGGY, { p1: 2 }),                       // Peggy Sturdybone
+  BG26_160: E(FX.PRICKLY, { p1: 1 }), BG26_160_G: E(FX.PRICKLY, { p1: 2 }),                   // Prickly Piper
+  BG30_124: E(FX.THUNDER_ABOM), BG30_124_G: E(FX.THUNDER_ABOM),                               // Thundering Abomination
+  BG30_129: E(FX.CATACOMB), BG30_129_G: E(FX.CATACOMB),                                       // Catacomb Crasher
+  BG32_822: E(FX.EVOKER), BG32_822_G: E(FX.EVOKER),                                           // Fire-forged Evoker
+  BG33_884: E(FX.BLOODSNOUT), BG33_884_G: E(FX.BLOODSNOUT),                                   // Bloodsnout Warlord
+  BG34_Giant_362: E(FX.TW_GOLDRINN, { p1: 1 }), BG34_Giant_362_G: E(FX.TW_GOLDRINN, { p1: 2 }), // Timewarped Goldrinn
+  BG26_867: E(FX.TW_LILQUILBOAR, { p1: 1 }), BG26_867_G: E(FX.TW_LILQUILBOAR, { p1: 2 }),     // Three Lil' Quilboar: 3/6 Blood Gems on your Quilboar
+  BG26_800: E(FX.DR_SUMMON, { token: 'BG26_800t', count: 2 }), BG26_800_G: E(FX.DR_SUMMON, { token: 'BG26_800_Gt', count: 4 }), // Manasaber
+  BG32_172: E(FX.DR_SUMMON, { token: 'BG_TTN_401', count: 1 }), BG32_172_G: E(FX.DR_SUMMON, { token: 'BG_TTN_401_G', count: 1 }), // Auto Assembler
+  ...Object.fromEntries(['BGS_121:TB_BaconUps_165', 'BG26_148:BG26_148_G', 'BG32_891:BG32_891_G', 'BG33_809:BG33_809_G', 'BG34_694:BG34_694_G',
+    'BG35_432:BG35_432_G', 'BG35_143:BG35_143_G'].flatMap((p) => p.split(':').map((id) => [id, E(FX.NOOP_DR)]))),  // Deathrattle: get a card
+  BG37_018: E(FX.PROTO_BUILDER, { token: 'BG_TTN_401' }), BG37_018_G: E(FX.PROTO_BUILDER, { token: 'BG_TTN_401_G' }),  // Prototype Builder
+  BG37_051: E(FX.INFESTOR, { count: 2 }), BG37_051_G: E(FX.INFESTOR, { count: 4 }),                                   // Underrot Infestor
+  BG37_515: E(FX.REPLICATOR, { token: 'BG37_515' }), BG37_515_G: E(FX.REPLICATOR, { token: 'BG37_515_G' }),           // Timewarped Replicator
+  BG37_Giant_528: E(FX.DR_BUFF_DEITY), BG37_Giant_528_G: E(FX.DR_BUFF_DEITY),                                         // Timewarped Converter
+  BG37_Giant_900: E(FX.DR_SUMMON, { token: 'BG_UNG_999t2t1', count: 2 }), BG37_Giant_900_G: E(FX.DR_SUMMON, { token: 'BG_UNG_999t2t1', count: 4 }), // Timewarped Amalgadon
+  BG37_330: E(FX.DR_SUMMON, { p1: 1, token: 'BG37_330t', count: 1 }), BG37_330_G: E(FX.DR_SUMMON, { p1: 1, token: 'BG37_330_Gt', count: 1 }),   // U'cha: sd1/sd2 Monkey
+  // BG37 Deathrattles that only give cards (and Timewarped Rylak: Battlecries are not simulated — approximation)
+  ...Object.fromEntries(['BG37_016', 'BG37_304', 'BG37_Giant_830', 'BG37_Giant_816', 'BG37_514', 'BG37_326', 'BG37_Giant_302', 'BG37_Giant_230',
+    'BG37_Giant_535', 'BG37_Giant_400', 'BG37_Giant_300'].flatMap((id) => [[id, E(FX.NOOP_DR)], [id + '_G', E(FX.NOOP_DR)]])),
   BG34_Giant_088: E(FX.PROMO_DRAKE), BG34_Giant_088_G: E(FX.PROMO_DRAKE),               // Timewarped Promo-Drake: SoC minions +sd4/+sd4                         // The Shadow of Doubt (card added to hand)
 };
 // how many cards a Deathrattle puts in your hand (The Shadow of Doubt reacts to them)
 const HAND_ADD = Object.fromEntries(['BG34_Giant_204', 'BG34_Giant_304', 'BG34_Giant_584', 'BG34_PreMadeChamp_031', 'BG34_Giant_325',
   'BG34_PreMadeChamp_091', 'BG34_Giant_330', 'BG34_319', 'BG32_336', 'BG32_820', 'BG34_682', 'BG36_103', 'BG36_101', 'BG36_854', 'BG36_731', 'BG34_Giant_582',
   'BG32_111', 'BG33_821', 'BG34_633', 'BG35_881', 'BG34_171'].flatMap((id) => [[id, 1], [id + '_G', 2]]));
-HAND_ADD.BG36_521 = 1; HAND_ADD.BG36_521_G = 1;  // Locked-up Mutineer: a Lockbox (if you have none)
+HAND_ADD.BG36_521 = 1; HAND_ADD.BG36_521_G = 1;
+Object.assign(HAND_ADD, Object.fromEntries(['BG37_016', 'BG37_304', 'BG37_Giant_830', 'BG37_Giant_816', 'BG37_514', 'BG37_Giant_302', 'BG37_Giant_535', 'BG37_Giant_400']
+  .flatMap((id) => [[id, 1], [id + '_G', 2]])));
+Object.assign(HAND_ADD, Object.fromEntries(['BGS_121:TB_BaconUps_165', 'BG26_148:BG26_148_G', 'BG32_891:BG32_891_G', 'BG33_809:BG33_809_G', 'BG34_694:BG34_694_G',
+  'BG35_432:BG35_432_G', 'BG35_143:BG35_143_G'].flatMap((p) => { const [n, g] = p.split(':'); return [[n, 1], [g, 2]]; })));
+Object.assign(HAND_ADD, { BG37_326: 2, BG37_326_G: 4, BG37_Giant_230: 1, BG37_Giant_230_G: 1 });  // Flying Monkey: Bananas; Timewarped Breakout: a Lockbox  // Locked-up Mutineer: a Lockbox (if you have none)
 // cards that give cards in combat in a way the engine does not count (Avenge, Rally "get", ...)
 const HAND_ADD_UNKNOWN = /(deathrattle|avenge|rally)[^.]*?:\s*get\b/i;
 // no combat effect at all (recruit-phase only), although the text looks combat-related
@@ -217,6 +278,15 @@ const NO_COMBAT_EFFECT = ['BG21_015', 'BG21_015_G',
   // Timewarped: Tavern / hand / hero-damage effects only
   ...['BG34_Giant_066', 'BG34_Giant_082', 'BG34_Giant_201', 'BG34_Giant_211', 'BG34_Giant_300', 'BG34_Giant_596', 'BG34_Giant_598',
     'BG34_Giant_605', 'BG34_PreMadeChamp_022', 'BG34_Giant_593', 'BG34_Giant_686'].flatMap((id) => [id, id + '_G']),  // Timewarped Poet: Dragons keep combat stats/keywords after combat (nothing in combat)  // Sky-hatch Runaway: Activate (recruit)
+  // BG37: Tavern / hand / aura-in-stats only
+  ...['BG37_007', 'BG37_Giant_825', 'BG37_321', 'BG37_Giant_523', 'BG37_Giant_231', 'BG37_Giant_233', 'BG37_Giant_304', 'BG37_Giant_402',
+    'BG37_Giant_500'].flatMap((id) => [id, id + '_G']),
+  'BG37_320', 'BG37_900',  // Goldrinn's Blessing, Unholy Ritual (spells)
+  // in-combat-only enchantments (never on a board at the start of combat) and Deathrattles that only give cards
+  'BG26_805e', 'BGS_018pe', 'BG26_805pe', 'BG34_Giant_362pe', 'BG35_MagicItem_701pe', 'BG35_MagicItem_701e', 'BG30_MagicItem_411e',
+  'BG30_MagicItem_917e', 'BG31_835e', 'BG31_HERO_802pt7', 'BG31_HERO_802pt7_G',  // ... Mothership: Avenge gets a card
+  'BG31_HERO_801ptce', 'BG31_HERO_801ptde', 'BG31_HERO_801ptee', 'BG31_HERO_801ptie',  // Battlecruiser upgrades (sd values on the MIN line)
+  'BG37_900e', 'BG37_Giant_822e', 'BG37_Giant_822_Ge', 'BG32_172e', 'BG32_172_Ge',  // + Auto Assembler modules  // counted on the MIN line (Unholy Ritual / Timewarped Nightmare Deathrattles)
   'BG36_MagicItem_450'];  // Snarky Portrait: Fishbait only dies in the Tavern (Snarky Shark sold)  // Maritime Extortionist: stats already include the bonus
 // trinkets on the TRINKET line: cardId -> [code, (trinket, cardSd) => [v1, v2, v3, v4]]
 const tsd = (t, k, card) => (t['scriptDataNum' + k] ?? t.tags?.['TAG_SCRIPT_DATA_NUM_' + k] ?? cardSd(card, k)) | 0;
@@ -303,33 +373,43 @@ const SPELL_REACTORS = new Set([
 const spellReactors = () => SPELL_REACTORS;
 const cardSd = (card, k) => card?.tags?.['TAG_SCRIPT_DATA_NUM_' + k] | 0;
 
+// enchantments that give Resilient (Temple Keeper / Timewarped Story, Timewarped Mosher, Bronze Gatekeeper magnetized)
+const RESILIENT_ENCH = new Set(['BG37_312e4', 'BG37_Giant_502e', 'BG37_Giant_532e', 'BG37_Giant_532_Ge']);
 function entityFlags(m) {
   return (m.taunt ? F.TAUNT : 0) | (m.divineShield || m.tags?.[194] > 0 ? F.DS : 0) | (m.poisonous ? F.POISON : 0) | (m.venomous ? F.VENOM : 0)
-    | (m.reborn ? F.REBORN : 0) | (m.windfury ? F.WINDFURY : 0) | (m.stealth ? F.STEALTH : 0) | (m.cleave ? F.CLEAVE : 0);
+    | (m.reborn ? F.REBORN : 0) | (m.windfury ? F.WINDFURY : 0) | (m.stealth ? F.STEALTH : 0) | (m.cleave ? F.CLEAVE : 0)
+    | (m.resilient || m.tags?.[4983] > 0 || (m.enchantments || []).some((e) => RESILIENT_ENCH.has(e.cardId)) ? F.RESILIENT : 0);
 }
 function cardFlags(card) {
   const mech = new Set(card?.mechanics || []);
   return (mech.has('TAUNT') ? F.TAUNT : 0) | (mech.has('DIVINE_SHIELD') ? F.DS : 0) | (mech.has('POISONOUS') ? F.POISON : 0)
     | (mech.has('VENOMOUS') ? F.VENOM : 0) | (mech.has('REBORN') ? F.REBORN : 0) | (mech.has('WINDFURY') ? F.WINDFURY : 0)
-    | (mech.has('MEGA_WINDFURY') ? F.MEGAWF : 0) | (mech.has('STEALTH') ? F.STEALTH : 0) | (isCleave(card) ? F.CLEAVE : 0);
+    | (mech.has('MEGA_WINDFURY') ? F.MEGAWF : 0) | (mech.has('STEALTH') ? F.STEALTH : 0) | (isCleave(card) ? F.CLEAVE : 0)
+    | (mech.has('KEYWORD_RESILIENT') ? F.RESILIENT : 0) | (/^BG31_HERO_811t10(_G)?$/.test(card?.id || '') ? F.CLEAVE : 0);
 }
 
 // look vanilla to the classifier but act in combat and are not implemented
-const FORCE_COMBAT = new Set(['BG34_Giant_064', 'BG34_Giant_064_G']);  // Timewarped Whelp Smuggler: whenever a friendly minion gains Attack
+const FORCE_COMBAT = new Set([]);
 const isSupported = (cards, id) => !id || IMPLEMENTED.has(id) || (!FORCE_COMBAT.has(id) && classify(cards.getCard(id)) === 'vanilla');
 
 /** @returns {string[]} card ids on the boards that the native engine cannot handle yet */
 function blockers(battleInfo, cards) {
   const ids = new Set();
   for (const side of [battleInfo.playerBoard, battleInfo.opponentBoard]) {
-    for (const m of side.board) { ids.add(m.cardId); for (const e of m.enchantments || []) ids.add(e.cardId); }
+    for (const m of side.board) {
+      ids.add(m.cardId);
+      for (const e of m.enchantments || []) {
+        if (/^(BG37_Giant_825(_G)?e|BG37_321e)$/.test(e.cardId)) { ids.add(e.ent1CardId || e.cardId); continue; }  // needs the referenced card
+        ids.add(e.cardId);
+      }
+    }
     for (const h of side.player.heroPowers || []) { ids.add(h.cardId); if (h.info?.cardId) ids.add(h.info.cardId); }
     for (const t of side.player.trinkets || []) ids.add(t.cardId);
     for (const s of side.player.secrets || []) ids.add(s.cardId);
   }
   // a side that casts spells in combat: every spell reactor on it must be implemented
   for (const side of [battleInfo.playerBoard, battleInfo.opponentBoard]) {
-    if (!side.board.some((m) => [FX.RUNIC, FX.VINDICATOR, FX.SEAFLOOR].includes(EFFECTS[m.cardId]?.fx))) continue;
+    if (!side.board.some((m) => [FX.RUNIC, FX.VINDICATOR, FX.SEAFLOOR, FX.TW_GNAWER].includes(EFFECTS[m.cardId]?.fx))) continue;
     const reactors = spellReactors();
     const on = [...side.board.map((m) => m.cardId), ...side.board.flatMap((m) => (m.enchantments || []).map((e) => e.cardId)),
       ...(side.player.trinkets || []).map((x) => x.cardId)];
@@ -355,12 +435,13 @@ function deityOf(player, cards) {
   if (!sec) return null;
   const tag = (name) => sec.tags?.[GameTag[name]];
   const pick = (...v) => v.find((x) => x !== undefined && x !== null);
-  const remaining = pick(sec.scriptDataNum1, tag('TAG_SCRIPT_DATA_NUM_1'), 4);
+  const remainingRaw = pick(sec.scriptDataNum1, tag('TAG_SCRIPT_DATA_NUM_1'));
   const atk = pick(tag('BACON_OLD_GOD_ATTACK'), sec.scriptDataNum2, tag('TAG_SCRIPT_DATA_NUM_2'), 1);
   const hp = pick(tag('BACON_OLD_GOD_HEALTH'), sec.scriptDataNum3, tag('TAG_SCRIPT_DATA_NUM_3'), 1);
   const dbf = pick(sec.scriptDataNum6, tag('TAG_SCRIPT_DATA_NUM_6'), tag('BACON_GLOBAL_OLD_GOD_DBID'), tag('BACON_EVOLUTION_CARD_ID'));
   const card = (dbf && cards.getCardFromDbfId(dbf)) || cards.getCard('BGFYM_000');
   const reborn = (player.trinkets || []).some((t) => t.cardId === 'BG36_MagicItem_416');
+  const remaining = remainingRaw ?? (cardSd(card, 1) || 4);  // Deity (X): C'Thun 4, N'Zoth 3, Y'Shaarj 4
   return { remaining, atk, hp, cardId: card.id, reborn };
 }
 
@@ -427,7 +508,26 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
   out.push(`TOKEN TENTACLE ${cardIdx('BG23_HERO_201pt')}`);
   out.push(`TOKEN BLOOD_GOLEM ${cardIdx('BG30_MagicItem_442t')}`);
   out.push(`TOKEN FROSTLING ${cardIdx('BG26_537')}`);
-  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => (sd.player.heroPowers || []).some((h) => [21, 24].includes(HERO_FX[h.cardId])))) {
+  out.push(`TOKEN TENTACLE_AB ${cardIdx('BGFYM_002t')}`);
+  const anyMin = (pred) => [battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => sd.board.some(pred));
+  if (anyMin((m) => EFFECTS[m.cardId]?.fx === FX.CARRIER)) {
+    out.push(`TOKEN INTERCEPTOR ${cardIdx('BG31_HERO_802pt1t')}`);
+    out.push(`TOKEN INTERCEPTOR_G ${cardIdx('BG31_HERO_802pt1t_G')}`);
+  }
+  if (anyMin((m) => EFFECTS[m.cardId]?.fx === FX.FESTERGUT || (m.enchantments || []).some((e) => e.cardId === 'BG21_HERO_030pe'))) {
+    for (let t = 1; t <= 7; t++) { const ids = poolOfTier(cards, t).map((c) => cardIdx(c.id)); if (ids.length) out.push(`POOLT ${t} ${ids.join(' ')}`); }
+  }
+  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => sd.board.some((m) => (m.enchantments || []).some((e) => /^BG32_172(_G)?e$/.test(e.cardId))))) {
+    out.push(`TOKEN AUTOMATON ${cardIdx('BG_TTN_401')}`);
+    out.push(`TOKEN AUTOMATON_G ${cardIdx('BG_TTN_401_G')}`);
+  }
+  out.push(`TOKEN SKELETON1 ${cardIdx('BG_ICC_026t')}`);
+  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => sd.board.some((m) => (m.enchantments || []).some((e) => /^BG37_Giant_822/.test(e.cardId))))) {
+    out.push(`TOKEN NIGHTMARE ${cardIdx('BG37_Giant_822')}`);
+    out.push(`TOKEN NIGHTMARE_G ${cardIdx('BG37_Giant_822_G')}`);
+  }
+  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => (sd.player.heroPowers || []).some((h) => [21, 24].includes(HERO_FX[h.cardId]))
+    || sd.board.some((m) => (m.enchantments || []).some((e) => e.cardId === 'BG22_HERO_001p_t1e')))) {
     out.push(`TOKEN EARTH ${cardIdx('BG22_HERO_001p_t1et')}`);
     out.push(`TOKEN MSCOUT ${cardIdx('EX1_506a')}`);
   }
@@ -444,12 +544,36 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
       const ci = cardIdx(m.cardId);
       const sdArr = [1, 2, 3, 4].map((k) => m['scriptDataNum' + k] ?? cardSd(card, k)).map((v) => v | 0);
       if (EFFECTS[m.cardId]?.fx === FX.SURVIVOR && (m.enchantments || []).some((e) => e.cardId === 'BG35_814e')) sdArr[0] = 1e6;  // already got its Divine Shield
+      if (EFFECTS[m.cardId]?.fx === FX.CRYPT_CRAWLER && m.scriptDataNum1 === 0) sdArr[0] = 1e6;
+      if (EFFECTS[m.cardId]?.fx === FX.BATTLECRUISER) {  // upgrades: Yamato (damage, hits), Advanced Ballistics, Caduceus Reactor
+        const en = m.enchantments || [], sum = (id) => en.filter((e) => e.cardId === id).reduce((a, e) => a + (e.tagScriptDataNum1 | 0), 0);
+        const yam = en.filter((e) => e.cardId === 'BG31_HERO_801ptce');
+        const loops = m.tags?.[4036] === 1 || en.some((e) => e.cardId === 'BG31_HERO_801ptie') ? 2 : 1;
+        sdArr[0] = Math.max(0, ...yam.map((e) => e.tagScriptDataNum1 | 0)); sdArr[1] = yam.length * loops;
+        sdArr[2] = sum('BG31_HERO_801ptde'); sdArr[3] = sum('BG31_HERO_801ptee');
+      }  // mission done (bonus already in UndeadAttackBonus)
       const sdv = sdArr.join(' ');
       const ench = (m.enchantments || []).reduce((acc, e) => acc | (ENCH_BITS[e.cardId] || 0), 0);
       const dsc = m.divineShieldCharges || m.tags?.[194] || 1;  // 194 = DIVINE_SHIELD (value = charges)
       const gem = (m.enchantments || []).find((e) => e.cardId === 'BG20_GEMe');  // total stats from Blood Gems
-      out.push(`MIN ${s} ${ci} ${m.attack | 0} ${m.health | 0} ${(m.maxHealth ?? m.health) | 0} ${flags} ${sdv} ${ench} ${dsc} ${gem?.tagScriptDataNum1 | 0} ${gem?.tagScriptDataNum2 | 0}`);
+      let cnt = (id) => (m.enchantments || []).filter((e) => e.cardId === id).length;
+      // Polarizing Beatboxer copies modules magnetized to other minions without enchantment entities: when it has a Deathrattle,
+      // assume one Auto Assembler copy per Auto Assembler module on the other friendly minions (approximation, log 2026-12-01)
+      if (/^BG26_149(_G)?$/.test(m.cardId) && m.tags?.[217] === 1) {
+        const own = cnt;
+        const others = (id) => side.board.filter((o) => o !== m).reduce((a, o) => a + (o.enchantments || []).filter((e) => e.cardId === id).length, 0);
+        cnt = (id) => (/^BG32_172(_G)?e$/.test(id) ? Math.max(own(id), others(id)) : own(id));
+      }
+      out.push(`MIN ${s} ${ci} ${m.attack | 0} ${m.health | 0} ${(m.maxHealth ?? m.health) | 0} ${flags} ${sdv} ${ench} ${dsc} ${gem?.tagScriptDataNum1 | 0} ${gem?.tagScriptDataNum2 | 0}`
+        + ` ${cnt('BG37_900e')} ${cnt('BG37_Giant_822e')} ${cnt('BG37_Giant_822_Ge')} ${cnt('BG32_172e')} ${cnt('BG32_172_Ge')}`);
     }
+    side.board.slice(0, 7).forEach((m, i) => {  // Deathrattles copied from another card ({0} = the enchantment's referenced card)
+      for (const e of m.enchantments || []) {
+        if (!e.ent1CardId) continue;
+        if (/^BG37_Giant_825(_G)?e$/.test(e.cardId)) out.push(`XDR ${s} ${i} ${-1000 - cardIdx(e.ent1CardId)} ${e.cardId.includes('_G') ? 2 : 1}`);  // Graverobber: summon that minion
+        if (e.cardId === 'BG37_321e') out.push(`XDR ${s} ${i} ${cardIdx(e.ent1CardId)} 1`);  // Cunning Chameleon: that minion's Deathrattle
+      }
+    });
     const gi = side.player.globalInfo || {};
     let auraA = 0, auraH = 0;
     for (const tr of side.player.trinkets || []) {
@@ -465,7 +589,7 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
       out.push(`LOCKLOAD ${s} ${cardIdx(m.cardId)} ${m.attack | 0} ${m.health | 0} ${entityFlags(m)}`);
     }
     // minions in hand that Diremuck Forager may summon (Murlocs)
-    if (side.board.some((m) => [FX.DIREMUCK, FX.TW_SCOURFIN, FX.TW_BASSGILL].includes(EFFECTS[m.cardId]?.fx))) {
+    if (side.board.some((m) => [FX.DIREMUCK, FX.TW_SCOURFIN, FX.TW_BASSGILL, FX.SHREDDER].includes(EFFECTS[m.cardId]?.fx))) {
       for (const h of side.player.hand || []) {
         const c = cards.getCard(h.cardId);
         if (!h.cardId || c?.type !== 'Minion' || h.locked) continue;
@@ -495,6 +619,17 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
     }
     if (ek) out.push(`EKDEAD ${s} ${ek}`);
     if (gi.ElementalsPlayedThisGame) out.push(`ELEMPLAYED ${s} ${gi.ElementalsPlayedThisGame}`);
+    // Ancestral Automatons summoned this game: player counter, else an Automaton's aura enchantment (+3/+2 per other one), else unknown (0)
+    if (side.board.some((m) => [FX.PROTO_BUILDER, FX.AUTOMATON].includes(EFFECTS[m.cardId]?.fx) || /^BG32_172/.test(m.cardId)
+      || (m.enchantments || []).some((e) => /^BG32_172(_G)?e$/.test(e.cardId)))) {
+      let n = gi.AstralAutomatonsSummonedThisGame | 0;
+      if (!n) for (const m of side.board) if (EFFECTS[m.cardId]?.fx === FX.AUTOMATON) {
+        const g = m.cardId.endsWith('_G') ? 2 : 1;
+        const e = (m.enchantments || []).find((x) => x.cardId === 'BG_TTN_401e');
+        n = Math.max(n, Math.round((e?.tagScriptDataNum1 | 0) / (3 * g)) + 1);
+      }
+      if (n) out.push(`AUTOMATON ${s} ${n}`);
+    }
     // Deathly Striker: random Undead up to your Tier (supported ones only; the real pool depends on the lobby)
     if (side.board.some((m) => EFFECTS[m.cardId]?.fx === FX.STRIKER)) {
       const u = [];
@@ -508,7 +643,7 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
       if (u.length) out.push(`POOLDR ${s} ${u.join(' ')}`);
     }
     // Timewarped Tide Razor: random Pirates (supported ones of every Tier)
-    if (side.board.some((m) => EFFECTS[m.cardId]?.fx === FX.TW_TIDERAZOR)) {
+    if (side.board.some((m) => [FX.TW_TIDERAZOR, FX.NELLIE].includes(EFFECTS[m.cardId]?.fx))) {
       const u = [];
       for (let t = 1; t <= 7; t++) for (const c of poolOfTier(cards, t)) if (hasRace(c, 'PIRATE')) u.push(cardIdx(c.id));
       if (u.length) out.push(`POOLPIR ${s} ${u.join(' ')}`);
@@ -543,7 +678,9 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
       const fx = TRINKET_FX[tr.cardId];
       if (fx) out.push(`TRINKET ${s} ${fx[0]} ${fx[1](tr, cards.getCard(tr.cardId)).join(' ')}`);
     }
-    out.push(`GI ${s} ${gi.BloodGemAttackBonus | 0} ${gi.BloodGemHealthBonus | 0} ${gi.TavernSpellAttackBuff | 0} ${gi.TavernSpellHealthBuff | 0} ${lobsterLevel(side, gi)} ${auraA} ${auraH} ${portrait}`);
+    const lighting = (side.player.heroPowers || []).find((h) => h.cardId === 'TB_BaconShop_HP_085t');
+    const lit = lighting ? (lighting.info2 || 1) : 0;  // Rakanishu's Tavern Lighting: Tavern spells +X/+X
+    out.push(`GI ${s} ${gi.BloodGemAttackBonus | 0} ${gi.BloodGemHealthBonus | 0} ${(gi.TavernSpellAttackBuff | 0) + lit} ${(gi.TavernSpellHealthBuff | 0) + lit} ${lobsterLevel(side, gi)} ${auraA} ${auraH} ${portrait}`);
     for (const hp of side.player.heroPowers || []) {
       if (!HERO_FX[hp.cardId]) continue;
       const used = hp.cardId === 'BG22_HERO_003p' ? !(hp.info > 0) : hp.used;  // Stormpike: script data 1 = charge left

@@ -1,5 +1,5 @@
 # Builds the downloadable packages and attaches them to a GitHub Release.
-#   git tag v0.1.0 && git push origin v0.1.0   → release "v0.1.0" with the Linux and Windows packages
+#   git tag vX.Y.Z && git push origin vX.Y.Z   → release "vX.Y.Z" with the Linux and Windows packages
 #   Actions → release → "Run workflow"          → test build only (packages as workflow artifacts, no release)
 name: release
 

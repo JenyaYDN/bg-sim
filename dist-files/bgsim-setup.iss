@@ -6,7 +6,7 @@
   #define AppDir "..\dist\BG-Sim"
 #endif
 #ifndef AppVer
-  #define AppVer "0.1.0"
+  #define AppVer "0.2.0"
 #endif
 #ifndef OutDir
   #define OutDir "..\dist"

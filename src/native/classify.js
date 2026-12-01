@@ -9,7 +9,7 @@ const RECRUIT_ONLY = /^(battlecry|at the end of your turn|at the start of your t
 const clean = (t) => (t || '').replace(/<[^>]+>|\[x\]/g, '').replace(/\s+/g, ' ').trim();
 
 // "Also damages the enemies next to whomever this attacks" = Cleave keyword without the mechanic tag
-const isCleave = (card) => (card?.mechanics || []).includes('CLEAVE') || /damages the (enemies|minions) next to/i.test(card?.text || '');
+const isCleave = (card) => (card?.mechanics || []).includes('CLEAVE') || /damages the (enemies|minions) next to|damages adjacent minions/i.test(card?.text || '');
 
 function classify(card) {
   if (!card) return 'unknown';

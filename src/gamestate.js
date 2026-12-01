@@ -345,6 +345,7 @@ class GameState extends EventEmitter {
           originEntityId: e.get('CREATOR') || undefined,
           tagScriptDataNum1: e.get('TAG_SCRIPT_DATA_NUM_1'),
           tagScriptDataNum2: e.get('TAG_SCRIPT_DATA_NUM_2'),
+          ent1CardId: this.entities.get(e.get('TAG_SCRIPT_DATA_ENT_1'))?.cardId || undefined,  // the card an enchantment refers to ({0}: Graverobber, Cunning Chameleon)
           timing: e.id,
         });
       }
@@ -378,6 +379,7 @@ class GameState extends EventEmitter {
       reborn: e.get('REBORN') === 1,
       windfury: wf === 1 || wf === 3 || e.get('MEGA_WINDFURY') === 1,
       stealth: e.get('STEALTH') === 1,
+      resilient: (e.get('KEYWORD_RESILIENT') || e.get('4983')) > 0,  // BG37 keyword: takes half damage when attacked
       cleave: false,
       avengeCurrent: e.get('AVENGE') || undefined,
       scriptDataNum1: e.get('TAG_SCRIPT_DATA_NUM_1'),
@@ -503,7 +505,7 @@ class GameState extends EventEmitter {
       if (typeof v === 'number') gi[field] = v;
     }
     // counters kept on player enchantments (script data 1)
-    const PLAYER_ENCH = { BG25_008pe: 'EternalKnightsDeadThisGame' };
+    const PLAYER_ENCH = { BG25_008pe: 'EternalKnightsDeadThisGame', BG_TTN_401pe: 'AstralAutomatonsSummonedThisGame' };
     for (const e of this.entities.values()) {
       const field = PLAYER_ENCH[e.cardId];
       if (field && e.get('ZONE') === 'PLAY' && e.get('CONTROLLER') === ctrl) gi[field] = e.get('TAG_SCRIPT_DATA_NUM_1') | 0;
