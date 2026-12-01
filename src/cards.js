@@ -1,5 +1,5 @@
 'use strict';
-// Card DB: cached copy of Firestone's reference cards, refreshed when older than 12h.
+// Card DB: cached copy of the reference card data, refreshed when older than 12h.
 const fs = require('fs');
 const path = require('path');
 const { AllCardsService } = require('@firestone-hs/reference-data');

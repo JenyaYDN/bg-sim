@@ -1,5 +1,5 @@
 'use strict';
-// Regression set of real combats: full Firestone BgsBattleInfo + actual outcome (+ Firestone prediction when known).
+// Regression set of real combats: full BgsBattleInfo + actual outcome (+ reference prediction when known).
 // data/boards/<logdir>.jsonl, one combat per line, keyed by `${logdir}#${combat index}`.
 const fs = require('fs');
 const path = require('path');
@@ -15,10 +15,10 @@ function existingKeys(logDir) {
   return keys;
 }
 
-function save(logDir, meta, battleInfo, actual, firestone, nativePred = null) {
+function save(logDir, meta, battleInfo, actual, reference, nativePred = null) {
   fs.mkdirSync(DIR, { recursive: true });
   const key = `${path.basename(logDir)}#${meta.index}`;
-  const row = { key, meta, actual, firestone: firestone || null, native: nativePred || null, battleInfo };
+  const row = { key, meta, actual, reference: reference || null, native: nativePred || null, battleInfo };
   fs.appendFileSync(fileFor(logDir), JSON.stringify(row) + '\n');
   return key;
 }

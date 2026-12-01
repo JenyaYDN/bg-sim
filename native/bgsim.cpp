@@ -1,5 +1,5 @@
 // bgsim â€” native Hearthstone Battlegrounds combat simulator.
-// Written from the game rules; Firestone is only used as a black-box reference in tests.
+// Written from the game rules.
 //
 // stdin protocol (whitespace-separated, one item per line):
 //   CARD  <idx> <tier> <baseAtk> <baseHp> <baseFlags> <aberration 0|1> <effect> <p1> <p2>

@@ -36,7 +36,7 @@ only when it starts.
   Only the Hearthstone window is captured, and the image never leaves your PC.
 - `overlay/` is the Qt 6 / QML interface: prediction panel, rating panel, settings window, tray icon.
 - Card data (`cards_enUS.json`) is downloaded at run time from `static.zerotoheroes.com`
-  through the [@firestone-hs/reference-data](https://www.npmjs.com/package/@firestone-hs/reference-data) library (MIT).
+  through an MIT-licensed card reference library (see `dist-files/THIRD_PARTY_NOTICES.txt`).
 
 ## Building from source
 Linux:

@@ -1,5 +1,5 @@
 'use strict';
-// Bridge to the native C++ engine (native/bgsim): converts a Firestone BgsBattleInfo to the line protocol,
+// Bridge to the native C++ engine (native/bgsim): converts a BgsBattleInfo to the line protocol,
 // decides whether the board is fully supported, runs the binary and returns the summary { won, tied, lost, damage…, sims }.
 const fs = require('fs');
 const path = require('path');

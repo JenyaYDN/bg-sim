@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the shareable package dist/bg-sim-linux-x64.tar.gz — C++ engine only, WITHOUT Firestone's
-# simulator (All rights reserved, not redistributable) and without personal data (data/, tools/) and without the memory reader (hsmem; the rating comes from OCR).
+# Builds the shareable package dist/bg-sim-linux-x64.tar.gz — C++ engine only, WITHOUT any third-party
+# battle simulator and without personal data (data/, tools/) and without the memory reader (hsmem; the rating comes from OCR).
 set -e
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT=dist/bg-sim
@@ -17,9 +17,9 @@ node -e '
 const v=require("./node_modules/@firestone-hs/reference-data/package.json").version;
 require("fs").writeFileSync(process.argv[1], JSON.stringify({ name: "bg-sim", version: require("./package.json").version, private: true,
   dependencies: { "@firestone-hs/reference-data": v } }, null, 2) + "\n")' $OUT/package.json
-# guard: nothing from the Firestone simulator may be in the package
+# guard: no third-party battle simulator may be in the package
 if grep -rl --include=*.js "require(.@firestone-hs/simulate-bgs-battle" $OUT/src $OUT/overlay 2>/dev/null | grep -q . ; then
-  echo "ERROR: Firestone simulator referenced" >&2; exit 1; fi
+  echo "ERROR: third-party simulator referenced" >&2; exit 1; fi
 [ ! -e $OUT/node_modules/@firestone-hs/simulate-bgs-battle ]
 chmod +x $OUT/*.sh $OUT/native/bgsim
 tar -C dist -czf dist/bg-sim-linux-x64.tar.gz bg-sim

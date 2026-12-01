@@ -12,7 +12,7 @@ The combat engine, log parser, overlay and launcher are BG Sim's own code.
 - Microsoft Visual C++ runtime (runtime\qt\msvcp140*.dll, vcruntime140*.dll, concrt140.dll) —
   redistributable files of Microsoft Visual Studio, distributed under the Visual Studio license terms.
 
-- @firestone-hs/reference-data 3.0.223 — MIT License (Zero-to-Heroes / Firestone). Card enums and the card DB loader.
+- @firestone-hs/reference-data 3.0.223 — MIT License (Zero-to-Heroes). Card enums and the card DB loader.
   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
   documentation files (the "Software"), to deal in the Software without restriction, including without limitation
   the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
@@ -25,4 +25,3 @@ The combat engine, log parser, overlay and launcher are BG Sim's own code.
 - zone.js 0.10.3 — MIT, see node_modules\zone.js\LICENSE
 
 Card data (cards_enUS.json) is downloaded at runtime; it is not part of this package.
-Firestone's battle simulator is NOT included and is not used by this build.

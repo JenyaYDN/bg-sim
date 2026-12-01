@@ -1,7 +1,7 @@
 # Builds the shareable Windows package:  dist\BG-Sim\  +  dist\BG-Sim-windows-x64.zip  (+ setup.exe if Inno Setup is installed)
 #   powershell -ExecutionPolicy Bypass -File tools\make-dist-win.ps1
 # Contents: our code + the C++ engine as WebAssembly + signed node.exe + signed Qt runtime (windeployqt).
-# NOT included: Firestone's simulator (All rights reserved), src\pool.js / src\worker.js, hsmem (Linux memory reader),
+# NOT included: third-party battle simulators, src\pool.js / src\worker.js, hsmem (Linux memory reader),
 # tools\, data\ (personal data), native\*.cpp sources.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')

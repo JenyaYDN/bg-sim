@@ -34,7 +34,7 @@
   Знімається лише вікно Hearthstone, і знімок нікуди не надсилається.
 - `overlay/` — інтерфейс на Qt 6 / QML: панель прогнозу, панель рейтингу, вікно налаштувань, іконка в треї.
 - Дані карт (`cards_enUS.json`) завантажуються під час роботи з `static.zerotoheroes.com`
-  (через бібліотеку [@firestone-hs/reference-data](https://www.npmjs.com/package/@firestone-hs/reference-data), MIT).
+  (через бібліотеку довідкових даних карт під ліцензією MIT, див. `dist-files/THIRD_PARTY_NOTICES.txt`).
 
 ## Збірка з вихідного коду
 Linux:

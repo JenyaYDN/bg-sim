@@ -477,7 +477,7 @@ class GameState extends EventEmitter {
     };
   }
 
-  // Player-wide bonuses Firestone calls "globalInfo": they live on the player entity (Blood Gems, Pirates, ...)
+  // Player-wide bonuses ("globalInfo"): they live on the player entity (Blood Gems, Pirates, ...)
   // and on the player's current Bacon_TagTransferPlayerE enchantment (Tavern spell buffs, ...).
   globalInfo(ctrl, isMe) {
     const MAP = {
