@@ -165,7 +165,7 @@ function side(board) {
     await get(8787, '/update/install', 'POST');
     let down = false, back = null;
     const timeline = [];
-    for (let t = 0; t < 240; t++) {
+    for (let t = 0; t < 480; t++) {
       const j = await get(8787, '/status');
       if (!j) down = true;
       else if (down && j.startedAt !== s1.startedAt) { back = j; break; }

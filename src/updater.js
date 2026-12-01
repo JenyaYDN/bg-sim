@@ -102,8 +102,12 @@ function windowsHelper(file, log) {
     `  for ($i = 0; $i -lt 60 -and (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }`,
     "  Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($app, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue",
     '  Start-Sleep -Milliseconds 800',
+    "  Add-Content -LiteralPath $log ((Get-Date -Format s) + ' helper: BG Sim stopped, extracting')",
     "  $tmp = Join-Path $env:TEMP ('bgsim-update-' + [guid]::NewGuid())",
-    '  Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force',
+    // .NET's ZipFile is fast; Expand-Archive (PowerShell 5.1) takes minutes for node_modules' thousands of files
+    "  try { Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp) }",
+    '  catch { Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force }',
+    "  Add-Content -LiteralPath $log ((Get-Date -Format s) + ' helper: copying')",
     '  $src = (Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1).FullName',
     '  robocopy $src $app /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null',
     "  if ($LASTEXITCODE -ge 8) { throw ('robocopy exit ' + $LASTEXITCODE) }",
