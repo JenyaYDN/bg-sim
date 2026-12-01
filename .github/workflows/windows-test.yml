@@ -1,0 +1,48 @@
+# Manual Windows smoke test of a published release: installs BG-Sim-setup.exe on a fresh Windows runner, starts the app,
+# simulates a few combats with the WebAssembly engine, renders the panels / settings tabs (uk + en) and takes a desktop
+# screenshot. Results (results.json, PNGs, logs) are uploaded as the "windows-test" artifact.
+#   Actions → windows-test → Run workflow (tag = the release to test)
+name: windows-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to test
+        required: true
+        default: v0.2.1
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p BG-Sim-setup.exe -D dl
+      - name: Install (silent, per user)
+        shell: pwsh
+        run: |
+          Start-Process dl\BG-Sim-setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=install.log' -Wait
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\BG Sim'
+          if (-not (Test-Path "$app\runtime\node.exe")) { Get-Content install.log -Tail 40; throw 'not installed' }
+          Get-ChildItem $app | Format-Table Name, Length
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\BG Sim'
+          & "$app\runtime\node.exe" tools\win-smoke.js "$app" out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-test
+          path: |
+            out
+            install.log
