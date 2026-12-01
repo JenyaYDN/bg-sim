@@ -1,7 +1,8 @@
-// BG Sim UI: two click-through overlay panels (prediction, rating/history), a layout editor,
+// BG Sim UI: click-through overlay panels (prediction, rating/history, buffs), a layout editor,
 // and a normal control window (status, settings, quit).
 // `curl -X POST 127.0.0.1:8787/ui/edit` toggles the layout editor, `/ui/show` brings the control window back.
 import QtQuick
+import "i18n.js" as I
 import QtQuick.Window
 
 QtObject {
@@ -13,6 +14,9 @@ QtObject {
     readonly property int scrW: Qt.application.screens.length ? Qt.application.screens[0].width : 1920
     readonly property int scrH: Qt.application.screens.length ? Qt.application.screens[0].height : 1080
 
+    // UI language: settings.language "auto" | "uk" | "en"; "auto" follows the system locale
+    readonly property string lang: I.resolve(settings.language || "auto", Qt.locale().name)
+    function tx(s) { return I.tx(lang, s) }
     property var st: null
     property var stats: null
     property bool online: false
@@ -36,11 +40,12 @@ QtObject {
         if (c.status === Component.Ready) tray = c.createObject(app, { app: app })
         else console.warn("[bg-sim] no tray icon: " + c.errorString())
     }
-    property var settings: ({ showPrediction: true, showStats: true, statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
+    property var settings: ({ showPrediction: true, showStats: true, showBuffs: true, language: "auto", statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
 
     // layout (logical px from the top-left screen corner; s = scale)
     property real predX: 20;  property real predY: 240; property real predS: 1
     property real statsX: scrW - 320; property real statsY: 90; property real statsS: 1
+    property real buffsX: 20; property real buffsY: 160; property real buffsS: 1
 
     // keep a panel fully on screen (a layout saved on a bigger / unscaled screen may point outside this one)
     function cx(x, w) { return Math.max(0, Math.min(x, scrW - w)) }
@@ -49,14 +54,16 @@ QtObject {
     function defaults() {
         predX = 20; predY = 240; predS = 1
         statsX = scrW - 320; statsY = 90; statsS = 1
+        buffsX = 20; buffsY = 160; buffsS = 1
     }
     function layoutJson() {
-        return { pred: { x: predX, y: predY, s: predS }, stats: { x: statsX, y: statsY, s: statsS } }
+        return { pred: { x: predX, y: predY, s: predS }, stats: { x: statsX, y: statsY, s: statsS }, buffs: { x: buffsX, y: buffsY, s: buffsS } }
     }
     function applyLayout(l) {
         if (!l) return
         if (l.pred) { predX = l.pred.x; predY = l.pred.y; predS = l.pred.s || 1 }
         if (l.stats) { statsX = l.stats.x; statsY = l.stats.y; statsS = l.stats.s || 1 }
+        if (l.buffs) { buffsX = l.buffs.x; buffsY = l.buffs.y; buffsS = l.buffs.s || 1 }
     }
     function post(path, body) {
         var x = new XMLHttpRequest()
@@ -119,7 +126,7 @@ QtObject {
         scopeName: "bg-sim-prediction"
         visible: (app.settings.showPrediction && app.panelsAllowed) || app.edit
         px: app.cx(app.predX, width); py: app.cy(app.predY, height); s: app.predS
-        PredictionPanel { k: app.predS; st: app.st; online: app.online; forceShow: app.edit }
+        PredictionPanel { k: app.predS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
     }
     // clickable (click = Session <-> Last 10). The whole window disappears during combat so it never eats clicks then.
     property PanelWindow statsWin: PanelWindow {
@@ -128,9 +135,17 @@ QtObject {
         visible: app.edit || (app.settings.showStats && app.panelsAllowed && app.online && !!app.stats && !app.stats.inCombat)
         px: app.cx(app.statsX, width); py: app.cy(app.statsY, height); s: app.statsS
         StatsPanel {
-            k: app.statsS; st: app.stats; online: app.online; forceShow: app.edit; view: app.settings.statsView || "auto"
+            k: app.statsS; lang: app.lang; st: app.stats; online: app.online; forceShow: app.edit; view: app.settings.statsView || "auto"
             onToggleRequested: (showingSession) => app.setSetting("statsView", showingSession ? "last10" : "session")
         }
+    }
+
+    // player-wide buffs (Tavern spells, Blood Gems, free refreshes, ...): click-through, shown all game long
+    property PanelWindow buffsWin: PanelWindow {
+        scopeName: "bg-sim-buffs"
+        visible: app.edit || (app.settings.showBuffs !== false && app.panelsAllowed && app.online && !!app.st && app.st.inGame && !!app.st.buffs)
+        px: app.cx(app.buffsX, width); py: app.cy(app.buffsY, height); s: app.buffsS
+        BuffsPanel { k: app.buffsS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
     }
 
     // ---- layout editor: full-screen, takes input only while editing ----
@@ -144,7 +159,7 @@ QtObject {
 
             EditFrame {
                 visible: app.settings.showPrediction
-                label: "Прогноз бою"
+                label: tx("Прогноз бою")
                 fx: app.cx(app.predX, width); fy: app.cy(app.predY, height); fs: app.predS
                 baseW: app.predWin.panel ? app.predWin.panel.width / app.predS : 340
                 baseH: app.predWin.panel ? app.predWin.panel.height / app.predS : 200
@@ -153,12 +168,22 @@ QtObject {
             }
             EditFrame {
                 visible: app.settings.showStats
-                label: "Рейтинг та історія"
+                label: tx("Рейтинг та історія")
                 fx: app.cx(app.statsX, width); fy: app.cy(app.statsY, height); fs: app.statsS
                 baseW: app.statsWin.panel ? app.statsWin.panel.width / app.statsS : 300
                 baseH: app.statsWin.panel ? app.statsWin.panel.height / app.statsS : 300
                 onMoved: (x, y) => { app.statsX = x; app.statsY = y }
                 onScaled: (s) => app.statsS = s
+            }
+
+            EditFrame {
+                visible: app.settings.showBuffs !== false
+                label: tx("Бафи")
+                fx: app.cx(app.buffsX, width); fy: app.cy(app.buffsY, height); fs: app.buffsS
+                baseW: app.buffsWin.panel ? app.buffsWin.panel.width / app.buffsS : 300
+                baseH: app.buffsWin.panel ? app.buffsWin.panel.height / app.buffsS : 50
+                onMoved: (x, y) => { app.buffsX = x; app.buffsY = y }
+                onScaled: (s) => app.buffsS = s
             }
 
             Rectangle {
@@ -169,9 +194,9 @@ QtObject {
                 Row {
                     id: bar; anchors.centerIn: parent; spacing: 12
                     Text { anchors.verticalCenter: parent.verticalCenter; color: "#cbd5e1"; font.pixelSize: 13
-                           text: "Перетягуй панелі · кут або коліщатко — розмір · Esc — вийти" }
-                    PanelButton { text: "Скинути"; onClicked: app.defaults() }
-                    PanelButton { text: "Готово"; primary: true; onClicked: app.setEdit(false) }
+                           text: tx("Перетягуй панелі · кут або коліщатко — розмір · Esc — вийти") }
+                    PanelButton { text: tx("Скинути"); onClicked: app.defaults() }
+                    PanelButton { text: tx("Готово"); primary: true; onClicked: app.setEdit(false) }
                 }
             }
         }

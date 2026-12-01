@@ -35,6 +35,8 @@ const SETTINGS_FILE = path.join(DATA, 'settings.json');
 const settings = {
   showPrediction: true,   // overlay panel with the combat prediction
   showStats: true,        // overlay panel with rating / history
+  showBuffs: true,        // overlay strip with player-wide buffs (Tavern spells, Blood Gems, free refreshes, ...)
+  language: 'auto',       // UI language: 'auto' (system locale) | 'uk' | 'en'
   statsView: 'auto',      // rating panel shows: 'session' | 'last10' | 'auto' (alternate)
   panelsOnlyWhenHsActive: true, // hide the panels while another program is in front
   useNative: CFG.useNative, // C++ engine when it supports every card of the combat
@@ -398,6 +400,7 @@ async function main() {
           const patch = JSON.parse(body);
           for (const k of Object.keys(settings)) if (k in patch && typeof patch[k] === typeof settings[k]) settings[k] = patch[k];
           settings.threads = Math.max(1, Math.min(os.cpus().length, settings.threads | 0));
+          if (!['auto', 'uk', 'en'].includes(settings.language)) settings.language = 'auto';
           if (!RATING_SOURCES.includes(settings.ratingSource)) settings.ratingSource = RATING_SOURCES[0];
           history.source = settings.ratingSource;
           settings.maxSims = Math.max(1000, Math.min(10_000_000, settings.maxSims | 0));
@@ -445,7 +448,9 @@ async function main() {
       res.end(JSON.stringify({ ...history.view(heroName), inGame: state.inGame, inCombat: !!(state.combat && !state.combat.actual && state.inGame) }));
     } else if (req.url.startsWith('/state')) {
       res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
-      res.end(JSON.stringify(state));
+      let buffs = null;
+      if (state.inGame) try { buffs = gs.myBuffs(); } catch (e) { buffs = null; }
+      res.end(JSON.stringify({ ...state, buffs }));
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.port, '127.0.0.1', () => console.log(`[bg-sim] http://127.0.0.1:${CFG.port}/state  threads=${CFG.threads} budget=${CFG.timeMs}ms`));
 

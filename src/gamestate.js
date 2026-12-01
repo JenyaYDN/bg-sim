@@ -525,6 +525,33 @@ class GameState extends EventEmitter {
     return gi;
   }
 
+  // Player-wide bonuses of MY player right now (recruit phase included), for the overlay's buff panel.
+  // Values are the extra over the base (Blood Gem base +1/+1, Beetle base 2/2, Tavern spells as printed).
+  myBuffs() {
+    const hero = this.heroOf(true);
+    if (!hero) return null;
+    const ctrl = hero.get('CONTROLLER');
+    const gi = this.globalInfo(ctrl, true);
+    let freeRefresh = 0;
+    for (const e of this.entities.values())
+      if (e.cardId === 'Bacon_Free_Refresh_Player_Ench' && e.get('ZONE') === 'PLAY' && e.get('CONTROLLER') === ctrl)
+        freeRefresh = Math.max(freeRefresh, e.get('BACON_FREE_REFRESH_COUNT') | 0);
+    const n = (v) => v | 0;
+    return {
+      spell: [n(gi.TavernSpellAttackBuff), n(gi.TavernSpellHealthBuff)],
+      gem: [n(gi.BloodGemAttackBonus), n(gi.BloodGemHealthBonus)],
+      elemental: [n(gi.ElementalAttackBuff), n(gi.ElementalHealthBuff)],
+      pirate: [n(gi.PirateAttackBuff), n(gi.PirateHealthBuff)],
+      volumizer: [n(gi.VolumizerAttackBuff), n(gi.VolumizerHealthBuff)],
+      beetle: [n(gi.BeetleAttackBuff), n(gi.BeetleHealthBuff)],
+      undeadAtk: n(gi.UndeadAttackBonus),
+      lobster: n(gi.TastyLobstersBuff),
+      eternalKnights: n(gi.EternalKnightsDeadThisGame),
+      automatons: n(gi.AstralAutomatonsSummonedThisGame),
+      freeRefresh,
+    };
+  }
+
   anomalies() {
     const g = this.entities.get(this.gameEntityId);
     const out = [];

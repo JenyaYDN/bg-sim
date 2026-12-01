@@ -4,11 +4,13 @@
 // Windows: native tray (Qt's Windows platform plugin). Linux: StatusNotifierItem over D-Bus (KDE; GNOME needs the
 // AppIndicator extension).
 import QtQuick
+import "i18n.js" as I
 import Qt.labs.platform
 
 SystemTrayIcon {
     id: tray
     required property var app
+    function tx(s) { return I.tx(app.lang, s) }
     visible: true
     icon.source: Qt.resolvedUrl("bgsim.png")   // PNG: needs no Qt image-format plugin
     tooltip: "BG Sim " + app.versionText
@@ -21,12 +23,12 @@ SystemTrayIcon {
     menu: Menu {
         MenuItem { text: "BG Sim " + tray.app.versionText; enabled: false }
         MenuSeparator {}
-        MenuItem { text: "Відкрити вікно BG Sim"; onTriggered: tray.app.showControl() }
+        MenuItem { text: tx("Відкрити вікно BG Sim"); onTriggered: tray.app.showControl() }
         MenuItem {
-            text: tray.app.edit ? "Готово (зберегти розташування)" : "Змінити розташування панелей"
+            text: tray.app.edit ? tx("Готово (зберегти розташування)") : tx("Змінити розташування панелей")
             onTriggered: tray.app.setEdit(!tray.app.edit)
         }
         MenuSeparator {}
-        MenuItem { text: "Закрити програму"; onTriggered: tray.app.quit() }
+        MenuItem { text: tx("Закрити програму"); onTriggered: tray.app.quit() }
     }
 }

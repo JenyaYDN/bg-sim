@@ -1,6 +1,9 @@
-// BG Sim control window: a normal desktop window (not an overlay) with status, settings and quit.
+// BG Sim control window: a normal desktop window (not an overlay) with status, settings and quit,
+// split into tabs (Стан · Панелі · Симуляція · Програма) so it stays small.
 import QtQuick
+import "i18n.js" as I
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 ApplicationWindow {
@@ -8,11 +11,24 @@ ApplicationWindow {
     required property var app
     title: "BG Sim" + (app.versionText ? " " + app.versionText : "")
     width: 440
-    height: Math.min(760, Screen.desktopAvailableHeight - 80, layout.implicitHeight + 40)  // scrolls if the screen is small
-    minimumWidth: 380
+    height: Math.min(Screen.desktopAvailableHeight - 80, layout.implicitHeight + 24)  // scrolls if the screen is small
+    minimumWidth: 400
     visible: true
 
+    // dark theme shared with the overlay panels
+    Material.theme: Material.Dark
+    Material.accent: "#e8b64c"
+    Material.primary: "#272d35"
+    Material.background: "#15181d"
+    Material.foreground: "#eef1f5"
+    color: "#15181d"
+    readonly property color raised: "#1e232a"
+    readonly property color ink2: "#9aa3ae"
+    readonly property color ink3: "#808994"
+
+    function tx(s) { return I.tx(app.lang, s) }
     property var status: null
+    property alias tabIndex: tabs.currentIndex
     property bool quitAsk: false
 
     // closing the window only hides it; the launcher brings it back, «Закрити програму» stops everything
@@ -23,15 +39,15 @@ ApplicationWindow {
         onTriggered: app.get("/status", function (j) { w.status = j })
     }
 
-    function dot(ok) { return ok ? "#22c55e" : "#ef4444" }
-    function ago(s) { return s === null || s === undefined ? "—" : s < 60 ? s + " с тому" : Math.round(s / 60) + " хв тому" }
+    function dot(ok) { return ok ? "#0aac23" : "#dc3c3d" }
+    function ago(s) { return s === null || s === undefined ? "—" : s < 60 ? s + tx(" с тому") : Math.round(s / 60) + tx(" хв тому") }
     function ratingErr(e) {
-        return ({ "not-in-lobby": "відкрий лобі Battlegrounds", "no-tools": "немає tesseract / ImageMagick / xprop",
-                  "no-window": "вікно гри не знайдено", "capture-failed": "не вдалося зняти вікно",
-                  "not-readable": "не розпізнано", "reading": "читаю…",
-                  "unsupported": "на Windows ще не готово", "minimized": "гру згорнуто — розгорни у лобі BG",
-                  "no-ocr-language": "немає англійського OCR у Windows", "timeout": "OCR не відповідає",
-                  "helper-exited": "помічник OCR зупинився" })[e] || e
+        return ({ "not-in-lobby": tx("відкрий лобі Battlegrounds"), "no-tools": tx("немає tesseract / ImageMagick / xprop"),
+                  "no-window": tx("вікно гри не знайдено"), "capture-failed": tx("не вдалося зняти вікно"),
+                  "not-readable": tx("не розпізнано"), "reading": tx("читаю…"),
+                  "unsupported": tx("на Windows ще не готово"), "minimized": tx("гру згорнуто — розгорни у лобі BG"),
+                  "no-ocr-language": tx("немає англійського OCR у Windows"), "timeout": tx("OCR не відповідає"),
+                  "helper-exited": tx("помічник OCR зупинився") })[e] || e
     }
     function since(iso) { return iso ? Qt.formatDateTime(new Date(iso), "dd.MM hh:mm") : "—" }
 
@@ -43,167 +59,302 @@ ApplicationWindow {
             id: layout
             x: 16; y: 12
             width: w.width - 32
-            spacing: 12
+            spacing: 10
 
-            // ---------------- status ----------------
-            GroupBox {
-                title: "Стан"
-                Layout.fillWidth: true
-                GridLayout {
-                    anchors.fill: parent
-                    columns: 3; columnSpacing: 8; rowSpacing: 6
-
-                    Rectangle { width: 10; height: 10; radius: 5; color: w.dot(!!w.status && w.status.hearthstone.running) }
-                    Label { text: "Hearthstone" }
-                    Label {
-                        Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                        text: !w.status ? "сервіс не відповідає" : w.status.hearthstone.running ? "запущено (pid " + w.status.hearthstone.pid + ")" : "не запущено"
-                    }
-
-                    Rectangle { width: 10; height: 10; radius: 5; color: w.dot(!!w.status && w.status.log.live && w.status.hearthstone.running) }
-                    Label { text: "Захоплення логу" }
-                    Label {
-                        Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                        text: !w.status ? "—" : !w.status.log.file ? "лог не знайдено"
-                            : (w.status.log.live ? "читаю" : "наздоганяю") + " · дані " + w.ago(w.status.log.lastDataAgoS)
-                    }
-
-                    Rectangle { width: 10; height: 10; radius: 5; color: w.status && w.status.inGame ? "#22c55e" : "#64748b" }
-                    Label { text: "Гра" }
-                    Label {
-                        Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
-                        text: !w.status ? "—" : w.status.inGame ? (w.status.status === "simulating" ? "бій · рахую" : "у грі (Battlegrounds)") : "не в грі"
-                    }
-
-                    Rectangle { width: 10; height: 10; radius: 5; color: w.status && w.status.ratingError === "disabled" ? "#64748b" : w.dot(!!w.status && w.status.rating !== null && !w.status.ratingError) }
-                    Label { text: "Рейтинг" }
-                    Label {
-                        Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                        text: !w.status ? "—" : w.status.ratingError === "disabled" ? "вимкнено"
-                            : (w.status.rating !== null ? w.status.rating : "—") + (w.status.ratingError ? " · " + w.ratingErr(w.status.ratingError) : "")
-                    }
-
-                    Rectangle { width: 10; height: 10; radius: 5; color: w.dot(!!w.status && w.status.native.available && w.status.native.enabled) }
-                    Label { text: "Рушій C++" }
-                    Label {
-                        Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
-                        text: !w.status ? "—" : !w.status.native.available ? (Qt.platform.os === "windows" ? "не зібрано (native\\build.cmd)" : "не зібрано (make -C native)") : w.status.native.enabled ? "увімкнено" : "вимкнено"
-                    }
-
-                    Item { width: 10; height: 10 }
-                    Label { text: "Папка гри"; opacity: 0.7 }
-                    Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; opacity: 0.7; elide: Text.ElideMiddle; text: w.status && w.status.hsDir ? w.status.hsDir : "—" }
-
-                    Item { width: 10; height: 10 }
-                    Label { text: "Сервіс"; opacity: 0.7 }
-                    Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; opacity: 0.7; text: w.status ? "працює з " + w.since(w.status.startedAt) : "—" }
-                }
-            }
-
-            // ---------------- panels ----------------
-            GroupBox {
-                title: "Панелі поверх гри"
-                Layout.fillWidth: true
-                ColumnLayout {
-                    anchors.fill: parent
-                    CheckBox {
-                        text: "Прогноз бою"
-                        checked: app.settings.showPrediction
-                        onToggled: app.setSetting("showPrediction", checked)
-                    }
-                    CheckBox {
-                        text: "Рейтинг та історія ігор"
-                        checked: app.settings.showStats
-                        onToggled: app.setSetting("showStats", checked)
-                    }
-                    RowLayout {
-                        enabled: app.settings.showStats
-                        Layout.leftMargin: 28
-                        Label { text: "Показувати:" }
-                        RadioButton { text: "Сесія"; checked: app.settings.statsView === "session"; onClicked: app.setSetting("statsView", "session") }
-                        RadioButton { text: "Останні 10"; checked: app.settings.statsView === "last10"; onClicked: app.setSetting("statsView", "last10") }
-                        RadioButton { text: "По черзі"; checked: !app.settings.statsView || app.settings.statsView === "auto"; onClicked: app.setSetting("statsView", "auto") }
-                    }
-                    CheckBox {
-                        text: "Лише коли активне вікно Hearthstone"
-                        checked: app.settings.panelsOnlyWhenHsActive !== false
-                        onToggled: app.setSetting("panelsOnlyWhenHsActive", checked)
-                    }
-                    RowLayout {
-                        Button {
-                            text: app.edit ? "Готово" : "Змінити розташування"
-                            highlighted: app.edit
-                            onClicked: app.setEdit(!app.edit)
-                        }
-                        Button { text: "Скинути"; onClicked: { app.defaults(); app.save() } }
-                    }
-                    Label {
-                        visible: app.edit
-                        Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.8
-                        text: "Перетягуй панелі мишею, кутова ручка або коліщатко — розмір. Esc або «Готово» — зберегти."
-                    }
-                }
-            }
-
-            // ---------------- simulation ----------------
-            GroupBox {
-                title: "Симуляція"
-                Layout.fillWidth: true
-                GridLayout {
-                    anchors.fill: parent
-                    columns: 2; columnSpacing: 10
-                    CheckBox {
-                        Layout.columnSpan: 2
-                        text: "Рушій C++ (коли знає всі карти бою)"
-                        checked: app.settings.useNative
-                        onToggled: app.setSetting("useNative", checked)
-                    }
-                    Label { text: "Симуляцій на бій, тис." }
-                    SpinBox {
-                        from: 10; to: 10000; stepSize: 50
-                        value: Math.round((app.settings.maxSims || 200000) / 1000)
-                        onValueModified: app.setSetting("maxSims", value * 1000)
-                    }
-                    }
-                    Label { text: "Рейтинг брати з"; visible: app.ratingSources.length > 1 }
-                    ComboBox {
-                        visible: app.ratingSources.length > 1
-                        model: [ { t: "екрана лобі (OCR)", v: "ocr" }, { t: "вимкнено", v: "off" } ]
-                                 .filter(function (o) { return app.ratingSources.indexOf(o.v) >= 0 })
-                        textRole: "t"; valueRole: "v"
-                        onModelChanged: currentIndex = indexOfValue(app.settings.ratingSource || "ocr")
-                        Component.onCompleted: currentIndex = indexOfValue(app.settings.ratingSource || "ocr")
-                        onActivated: app.setSetting("ratingSource", currentValue)
-                    }
-                    Label { text: "Потоки процесора" }
-                    SpinBox {
-                        from: 1; to: w.status ? w.status.cpus : 12
-                        value: app.settings.threads
-                        onValueModified: app.setSetting("threads", value)
-                    }
-                }
-            }
-
-            // ---------------- quit ----------------
+            // ---------------- header ----------------
             RowLayout {
                 Layout.fillWidth: true
-                Button { text: "Сховати вікно"; onClicked: w.hide() }
-                Label {
-                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; opacity: 0.6
-                    text: app.versionText ? "BG Sim " + app.versionText : ""
+                spacing: 10
+                Image { source: "bgsim.png"; sourceSize.width: 32; sourceSize.height: 32; Layout.preferredWidth: 32; Layout.preferredHeight: 32 }
+                ColumnLayout {
+                    spacing: 0
+                    Label { text: "BG Sim"; font.pixelSize: 18; font.bold: true }
+                    Label { text: tx("прогноз боїв Battlegrounds"); color: w.ink2; font.pixelSize: 12 }
                 }
-                Button {
-                    text: w.quitAsk ? "Точно закрити?" : "Закрити програму"
-                    highlighted: w.quitAsk
-                    onClicked: { if (w.quitAsk) app.quit(); else { w.quitAsk = true; quitReset.restart() } }
-                    Timer { id: quitReset; interval: 3000; onTriggered: w.quitAsk = false }
+                Item { Layout.fillWidth: true }
+                Rectangle {   // live summary: green when the game and the log are being read
+                    radius: height / 2; color: w.raised
+                    implicitWidth: sumRow.implicitWidth + 16; implicitHeight: sumRow.implicitHeight + 8
+                    Row {
+                        id: sumRow; anchors.centerIn: parent; spacing: 6
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4
+                            color: !w.status ? "#dc3c3d" : w.status.inGame ? "#0aac23" : w.status.hearthstone.running ? "#e8b64c" : "#5b636e"
+                        }
+                        Label {
+                            font.pixelSize: 11; color: w.ink2
+                            text: !w.status ? tx("сервіс не відповідає") : w.status.inGame ? tx("у грі") : w.status.hearthstone.running ? tx("гра запущена") : tx("гра не запущена")
+                        }
+                    }
                 }
             }
-            Label {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; opacity: 0.6; font.pixelSize: 11
-                text: "Хрестик лише ховає це вікно — прогнози працюють далі. Відкрити його знову або закрити програму — "
-                      + "іконка BG Sim у треї (біля годинника) або ярлик «BG Sim»."
+
+            // ---------------- tabs ----------------
+            TabBar {
+                id: tabs
+                Layout.fillWidth: true
+                background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#1fffffff" } }
+                TabButton { text: tx("Стан") }
+                TabButton { text: tx("Панелі") }
+                TabButton { text: tx("Симуляція") }
+                TabButton { text: tx("Програма") }
             }
+
+            StackLayout {
+                Layout.fillWidth: true
+                currentIndex: tabs.currentIndex
+
+                // ---------------- Стан ----------------
+                Card {
+                    GridLayout {
+                        width: parent.width
+                        columns: 3; columnSpacing: 8; rowSpacing: 8
+
+                        Rectangle { width: 10; height: 10; radius: 5; color: w.dot(!!w.status && w.status.hearthstone.running) }
+                        Label { text: "Hearthstone" }
+                        Label {
+                            Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; color: w.ink2
+                            text: !w.status ? tx("сервіс не відповідає") : w.status.hearthstone.running ? tx("запущено (pid ") + w.status.hearthstone.pid + ")" : tx("не запущено")
+                        }
+
+                        Rectangle { width: 10; height: 10; radius: 5; color: w.dot(!!w.status && w.status.log.live && w.status.hearthstone.running) }
+                        Label { text: tx("Захоплення логу") }
+                        Label {
+                            Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; color: w.ink2
+                            text: !w.status ? "—" : !w.status.log.file ? tx("лог не знайдено")
+                                : (w.status.log.live ? tx("читаю") : tx("наздоганяю")) + tx(" · дані ") + w.ago(w.status.log.lastDataAgoS)
+                        }
+
+                        Rectangle { width: 10; height: 10; radius: 5; color: w.status && w.status.inGame ? "#0aac23" : "#5b636e" }
+                        Label { text: tx("Гра") }
+                        Label {
+                            Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; color: w.ink2
+                            text: !w.status ? "—" : w.status.inGame ? (w.status.status === "simulating" ? tx("бій · рахую") : tx("у грі (Battlegrounds)")) : tx("не в грі")
+                        }
+
+                        Rectangle { width: 10; height: 10; radius: 5; color: w.status && w.status.ratingError === "disabled" ? "#5b636e" : w.dot(!!w.status && w.status.rating !== null && !w.status.ratingError) }
+                        Label { text: tx("Рейтинг") }
+                        Label {
+                            Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; color: w.ink2
+                            text: !w.status ? "—" : w.status.ratingError === "disabled" ? tx("вимкнено")
+                                : (w.status.rating !== null ? w.status.rating : "—") + (w.status.ratingError ? " · " + w.ratingErr(w.status.ratingError) : "")
+                        }
+
+                        Rectangle { width: 10; height: 10; radius: 5; color: w.dot(!!w.status && w.status.native.available && w.status.native.enabled) }
+                        Label { text: tx("Рушій C++") }
+                        Label {
+                            Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; color: w.ink2
+                            text: !w.status ? "—" : !w.status.native.available ? (Qt.platform.os === "windows" ? tx("не зібрано (native\\build.cmd)") : tx("не зібрано (make -C native)")) : w.status.native.enabled ? tx("увімкнено") : tx("вимкнено")
+                        }
+
+                        Rectangle { Layout.columnSpan: 3; Layout.fillWidth: true; height: 1; color: "#14ffffff" }
+
+                        Item { width: 10; height: 10 }
+                        Label { text: tx("Папка гри"); color: w.ink3 }
+                        Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; color: w.ink3; elide: Text.ElideMiddle; text: w.status && w.status.hsDir ? w.status.hsDir : "—" }
+
+                        Item { width: 10; height: 10 }
+                        Label { text: tx("Сервіс"); color: w.ink3 }
+                        Label { Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; color: w.ink3; text: w.status ? tx("працює з ") + w.since(w.status.startedAt) : "—" }
+                    }
+                }
+
+                // ---------------- Панелі ----------------
+                Card {
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 8
+                        SwitchRow {
+                            text: tx("Прогноз бою"); hint: tx("шанси, шкода і летал на початку кожного бою")
+                            checked: app.settings.showPrediction
+                            onToggled: (v) => app.setSetting("showPrediction", v)
+                        }
+                        SwitchRow {
+                            text: tx("Бафи"); hint: tx("заклинання, самоцвіти, безкоштовні реролли й інше")
+                            checked: app.settings.showBuffs !== false
+                            onToggled: (v) => app.setSetting("showBuffs", v)
+                        }
+                        SwitchRow {
+                            text: tx("Рейтинг та історія ігор"); hint: tx("між боями, коли прогноз схований")
+                            checked: app.settings.showStats
+                            onToggled: (v) => app.setSetting("showStats", v)
+                        }
+                        ChoiceRow {
+                            text: tx("Що показувати")
+                            enabled: app.settings.showStats
+                            model: [ { t: tx("Сесія"), v: "session" }, { t: tx("Останні 10 ігор"), v: "last10" }, { t: tx("По черзі"), v: "auto" } ]
+                            value: app.settings.statsView || "auto"
+                            onActivated: (v) => app.setSetting("statsView", v)
+                        }
+                        ChoiceRow {
+                            text: tx("Рейтинг брати з")
+                            visible: app.ratingSources.length > 1
+                            model: [ { t: tx("екрана лобі (OCR)"), v: "ocr" }, { t: tx("вимкнено"), v: "off" } ]
+                                     .filter(function (o) { return app.ratingSources.indexOf(o.v) >= 0 })
+                            value: app.settings.ratingSource || "ocr"
+                            onActivated: (v) => app.setSetting("ratingSource", v)
+                        }
+                        SwitchRow {
+                            text: tx("Лише коли активне вікно гри"); hint: tx("ховати панелі, коли перемикаєшся на інші вікна")
+                            checked: app.settings.panelsOnlyWhenHsActive !== false
+                            onToggled: (v) => app.setSetting("panelsOnlyWhenHsActive", v)
+                        }
+                        Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: "#14ffffff" }
+                        RowLayout {
+                            Layout.topMargin: 2
+                            Button {
+                                text: app.edit ? tx("Готово") : tx("Змінити розташування")
+                                highlighted: true
+                                onClicked: app.setEdit(!app.edit)
+                            }
+                            Button { text: tx("Скинути"); flat: true; onClicked: { app.defaults(); app.save() } }
+                        }
+                        Label {
+                            visible: app.edit
+                            Layout.fillWidth: true; wrapMode: Text.Wrap; color: w.ink2; font.pixelSize: 12
+                            text: tx("Перетягуй панелі мишею, кутова ручка або коліщатко — розмір. Esc або «Готово» — зберегти.")
+                        }
+                    }
+                }
+
+                // ---------------- Симуляція ----------------
+                Card {
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 8
+                        SwitchRow {
+                            text: tx("Рушій C++"); hint: tx("рахує бій, коли знає всі карти на столі")
+                            checked: app.settings.useNative
+                            onToggled: (v) => app.setSetting("useNative", v)
+                        }
+                        NumberRow {
+                            text: tx("Симуляцій на бій, тис."); hint: tx("більше — точніше, але довше")
+                            from: 10; to: 10000; stepSize: 50
+                            value: Math.round((app.settings.maxSims || 200000) / 1000)
+                            onModified: (v) => app.setSetting("maxSims", v * 1000)
+                        }
+                        NumberRow {
+                            text: tx("Потоки процесора"); hint: w.status ? tx("доступно ") + w.status.cpus : ""
+                            from: 1; to: w.status ? w.status.cpus : 12
+                            value: app.settings.threads
+                            onModified: (v) => app.setSetting("threads", v)
+                        }
+                    }
+                }
+
+                // ---------------- Програма ----------------
+                Card {
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 10
+                        ChoiceRow {
+                            text: tx("Мова")
+                            model: [ { t: tx("Авто (як у системі)"), v: "auto" }, { t: "Українська", v: "uk" }, { t: "English", v: "en" } ]
+                            value: app.settings.language || "auto"
+                            onActivated: (v) => app.setSetting("language", v)
+                        }
+                        RowLayout {
+                            Label { text: tx("Версія"); color: w.ink2; Layout.fillWidth: true }
+                            Label { text: app.versionText || "—" }
+                        }
+                        RowLayout {
+                            Label { text: tx("Сторінка проєкту"); color: w.ink2; Layout.fillWidth: true }
+                            Label {
+                                text: "<a href='https://github.com/JenyaYDN/bg-sim'>GitHub</a>"; textFormat: Text.StyledText
+                                linkColor: "#e8b64c"; onLinkActivated: (link) => Qt.openUrlExternally(link)
+                                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; cursorShape: Qt.PointingHandCursor }
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: "#14ffffff" }
+                        Label {
+                            Layout.fillWidth: true; wrapMode: Text.Wrap; color: w.ink3; font.pixelSize: 12
+                            text: tx("Хрестик лише ховає це вікно — прогнози працюють далі. Відкрити його знову або закрити програму — ")
+                                  + tx("іконка BG Sim у треї (біля годинника) або ярлик «BG Sim».")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Button { text: tx("Сховати вікно"); flat: true; onClicked: w.hide() }
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                text: w.quitAsk ? tx("Точно закрити?") : tx("Закрити програму")
+                                highlighted: w.quitAsk
+                                Material.accent: "#dc3c3d"
+                                onClicked: { if (w.quitAsk) app.quit(); else { w.quitAsk = true; quitReset.restart() } }
+                                Timer { id: quitReset; interval: 3000; onTriggered: w.quitAsk = false }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // a section: rounded raised surface; children are laid out at full width
+    component Card: Rectangle {
+        default property alias content: body.data
+        Layout.fillWidth: true
+        implicitHeight: body.implicitHeight + 28
+        radius: 12
+        color: w.raised
+        border.color: "#14ffffff"; border.width: 1
+        Item { id: body; x: 14; y: 14; width: parent.width - 28; implicitHeight: childrenRect.height }
+    }
+
+    // a setting with a title, an optional one-line hint and a switch on the right
+    component SwitchRow: RowLayout {
+        id: sr
+        property alias text: srTitle.text
+        property string hint: ""
+        property bool checked: false
+        signal toggled(bool value)
+        Layout.fillWidth: true
+        ColumnLayout {
+            Layout.fillWidth: true; spacing: 0
+            Label { id: srTitle; Layout.fillWidth: true; elide: Text.ElideRight }
+            Label { visible: sr.hint !== ""; text: sr.hint; color: w.ink3; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
+        }
+        Switch { checked: sr.checked; onToggled: sr.toggled(checked) }
+    }
+
+    // a setting with a drop-down on the right; `value` is the selected entry's v
+    component ChoiceRow: RowLayout {
+        id: cr
+        property alias text: crTitle.text
+        property var model: []
+        property string value: ""
+        signal activated(string value)
+        Layout.fillWidth: true
+        Label { id: crTitle; Layout.fillWidth: true; elide: Text.ElideRight }
+        ComboBox {
+            Layout.preferredWidth: 190
+            implicitHeight: 40; topInset: 0; bottomInset: 0; font.pixelSize: 13
+            model: cr.model; textRole: "t"; valueRole: "v"
+            onModelChanged: currentIndex = indexOfValue(cr.value)
+            Component.onCompleted: currentIndex = indexOfValue(cr.value)
+            onActivated: cr.activated(currentValue)
+        }
+    }
+
+    // a numeric setting with a spin box on the right
+    component NumberRow: RowLayout {
+        id: nr
+        property alias text: nrTitle.text
+        property string hint: ""
+        property int from: 0
+        property int to: 100
+        property int stepSize: 1
+        property int value: 0
+        signal modified(int value)
+        Layout.fillWidth: true
+        ColumnLayout {
+            Layout.fillWidth: true; spacing: 0
+            Label { id: nrTitle; Layout.fillWidth: true; elide: Text.ElideRight }
+            Label { visible: nr.hint !== ""; text: nr.hint; color: w.ink3; font.pixelSize: 11 }
+        }
+        SpinBox {
+            implicitHeight: 40; implicitWidth: 140; topInset: 0; bottomInset: 0; font.pixelSize: 13
+            from: nr.from; to: nr.to; stepSize: nr.stepSize; value: nr.value
+            onValueModified: nr.modified(value)
         }
     }
 }

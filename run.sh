@@ -25,6 +25,9 @@ echo "[bg-sim] overlay mode: $mode"
 if [ "$mode" = x11 ]; then
   QT_QPA_PLATFORM=xcb QT_FORCE_STDERR_LOGGING=1 "$QML" -a widget --qwindowicon overlay/bgsim.png -S x11 overlay/main.qml &
 else
+  # the qml runtime (Qt >= 6.12) sends its own Qt logo through xdg-toplevel-icon, which KWin shows in the title bar;
+  # without that interface the compositor takes the icon from bgsim.qml(6).desktop (matched by the app_id)
+  QT_WAYLAND_DISABLED_INTERFACES=xdg_toplevel_icon_manager_v1 \
   QT_FORCE_STDERR_LOGGING=1 "$QML" -a widget --qwindowicon overlay/bgsim.png overlay/main.qml &
 fi
 OVERLAY=$!

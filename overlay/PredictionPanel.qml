@@ -1,10 +1,14 @@
 // Combat prediction panel (content only; positioned/scaled by main.qml).
+// Layout: header · three outcome tiles · thin segmented bar · damage interval plots · status chips.
 import QtQuick
+import "i18n.js" as I
 
 Rectangle {
     id: root
     property real k: 1                 // panel scale (from the layout editor)
     function f(n) { return Math.round(n * k) }
+    property string lang: "uk"           // "uk" | "en" (from main.qml)
+    function tx(s) { return I.tx(lang, s) }
     property var st: null          // /state JSON
     property bool online: false
     property bool forceShow: false // edit mode: always visible
@@ -13,116 +17,217 @@ Rectangle {
     readonly property bool active: online && st && st.inGame && c !== null
     readonly property var sn: c && c.sims ? c.sims.native : null
 
+    // palette (dark overlay; validated: outcome colours CVD ΔE ≥ 12, contrast ≥ 3:1 on the surface)
+    readonly property color surface: "#15181d"
+    readonly property color raised: "#272d35"
+    readonly property color hairline: "#1affffff"
+    readonly property color ink: "#eef1f5"
+    readonly property color ink2: "#9aa3ae"
+    readonly property color ink3: "#808994"
+    readonly property color cWin: "#0aac23"
+    readonly property color cTie: "#8a919c"
+    readonly property color cLoss: "#dc3c3d"
+    readonly property color tWin: "#53c556"     // text on dark for "good"
+    readonly property color tLoss: "#f07172"    // text on dark for "bad"
+    readonly property color tGold: "#e8b64c"
+
     implicitWidth: f(340)
-    implicitHeight: col.implicitHeight + f(20)
+    implicitHeight: col.implicitHeight + f(28)
     width: implicitWidth; height: implicitHeight
-    radius: f(10)
-    color: "#f20f1318"
-    border.color: "#40ffffff"; border.width: f(1)
+    radius: f(14)
+    color: Qt.rgba(surface.r, surface.g, surface.b, 0.95)
+    border.color: hairline; border.width: Math.max(1, f(1))
     opacity: active || forceShow ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 200 } }
 
     function pct(x) { return x === undefined || x === null ? "–" : (x >= 99.95 || x === 0 ? x.toFixed(0) : x.toFixed(1)) + "%" }
-    function dmg(d) { return d ? d.avg.toFixed(1) + "  (" + d.p10 + "–" + d.p90 + ")" : "–" }
-    function kfmt(n) { return n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n) }
+    function kfmt(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(0) + "k" : String(n) }
+    readonly property var outcomes: [
+        { key: "won", label: tx("Перемога"), col: cWin },
+        { key: "tied", label: tx("Нічия"), col: cTie },
+        { key: "lost", label: tx("Поразка"), col: cLoss }
+    ]
+    readonly property string lead: !s ? "" : (s.won >= s.tied && s.won >= s.lost ? "won" : s.lost >= s.tied ? "lost" : "tied")
+    // common scale for both damage plots
+    readonly property real dmgMax: {
+        if (!s) return 1
+        let m = 1
+        for (const d of [s.damageWon, s.damageLost]) if (d) m = Math.max(m, d.p90, d.avg)
+        return m
+    }
 
     Column {
         id: col
-        x: f(12); y: f(10)
-        width: parent.width - f(24)
-        spacing: 6
+        x: f(16); y: f(14)
+        width: parent.width - f(32)
+        spacing: f(12)
 
-        Row {
-            width: parent.width
-            Text { text: c ? ("Бій #" + c.meta.index + " · хід " + c.meta.turn) : "Прогноз бою"; color: "#b0bac5"; font.pixelSize: f(12) }
-            Item { width: parent.width - 220; height: 1 }
+        // ---- header ----
+        Item {
+            width: parent.width; height: Math.max(title.height, pill.height)
             Text {
-                text: s ? ("C++" + (s.final ? "" : " …")) : (c ? (c.engine === "none" ? "не підтримується" : "симуляція…") : "")
-                color: "#7d8893"; font.pixelSize: f(12)
+                id: title
+                anchors.verticalCenter: parent.verticalCenter
+                text: c ? (tx("Бій ") + c.meta.index + tx("  ·  хід ") + c.meta.turn) : tx("Прогноз бою")
+                color: ink2; font.pixelSize: f(12); font.weight: Font.DemiBold; font.letterSpacing: f(0.5)
+            }
+            Rectangle {
+                id: pill
+                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                height: pillText.implicitHeight + f(6); width: pillText.implicitWidth + f(16); radius: height / 2
+                color: raised; visible: pillText.text !== ""
+                Text {
+                    id: pillText
+                    anchors.centerIn: parent
+                    text: s ? (s.final ? kfmt(s.sims) + tx(" симуляцій") : tx("рахую…"))
+                            : (c ? (c.engine === "none" ? tx("не підтримується") : tx("рахую…")) : "")
+                    color: ink3; font.pixelSize: f(11)
+                }
             }
         }
 
+        // ---- outcome tiles ----
         Row {
             width: parent.width
             Repeater {
-                model: [
-                    { label: "ПЕРЕМОГА", v: s ? s.won : null, col: "#4ade80" },
-                    { label: "НІЧИЯ", v: s ? s.tied : null, col: "#cbd5e1" },
-                    { label: "ПОРАЗКА", v: s ? s.lost : null, col: "#f87171" }
-                ]
+                model: root.outcomes
                 Column {
                     width: col.width / 3
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.pct(modelData.v); color: modelData.col; font.pixelSize: f(26); font.bold: true }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; color: "#8b96a1"; font.pixelSize: f(12); font.letterSpacing: 1 }
+                    spacing: f(2)
+                    readonly property bool isLead: modelData.key === root.lead
+                    Row {
+                        spacing: f(6)
+                        Rectangle { width: f(8); height: f(8); radius: f(4); color: modelData.col; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: modelData.label; color: ink2; font.pixelSize: f(12) }
+                    }
+                    Text {
+                        text: root.pct(s ? s[modelData.key] : null)
+                        color: !s || parent.isLead ? ink : ink2
+                        font.pixelSize: f(parent.isLead ? 30 : 24); font.bold: true
+                        height: f(36); verticalAlignment: Text.AlignBottom
+                    }
                 }
             }
         }
 
-        Rectangle {
-            width: parent.width; height: 6; radius: 3; color: "#33414d"; clip: true
+        // ---- thin segmented bar: one whole split into win / tie / loss (2px surface gaps, rounded ends) ----
+        Item {
+            id: seg
+            width: parent.width; height: f(8)
+            readonly property var parts: !s ? [] : root.outcomes.map((o) => ({ v: s[o.key] || 0, col: o.col })).filter((p) => p.v > 0)
+            readonly property real gap: f(2)
+            Rectangle { anchors.fill: parent; radius: height / 2; color: raised; visible: seg.parts.length === 0 }
             Row {
-                anchors.fill: parent
-                Rectangle { height: parent.height; width: s ? parent.width * s.won / 100 : 0; color: "#4ade80" }
-                Rectangle { height: parent.height; width: s ? parent.width * s.tied / 100 : 0; color: "#cbd5e1" }
-                Rectangle { height: parent.height; width: s ? parent.width * s.lost / 100 : 0; color: "#f87171" }
-            }
-        }
-
-        // both engines side by side (the big numbers above come from the main one)
-        Column {
-            width: parent.width; spacing: 1
-            Repeater {
-                model: 1
-                Row {
-                    spacing: 6
-                    readonly property var r: root.sn
-                    readonly property bool main: c && ((index === 0) === (c.engine === "native"))
-                    Text { width: f(66); text: "C++"; color: main ? "#e2e8f0" : "#8b96a1"; font.pixelSize: f(12); font.bold: main }
-                    Text {
-                        visible: !!parent.r
-                        text: parent.r ? ("<font color='#86efac'>" + root.pct(parent.r.won) + "</font>  <font color='#cbd5e1'>" + root.pct(parent.r.tied) + "</font>  <font color='#fca5a5'>" + root.pct(parent.r.lost) + "</font>") : ""
-                        textFormat: Text.RichText; font.pixelSize: f(12)
-                    }
-                    Text {
-                        visible: !!parent.r
-                        text: parent.r ? root.kfmt(parent.r.sims) + " сим" : ""
-                        color: "#7d8893"; font.pixelSize: f(12)
-                    }
-                    Text {
-                        visible: !parent.r
-                        width: col.width - 72; elide: Text.ElideRight
-                        text: index === 0
-                            ? (c && c.engine !== "native" ? "немає карт: " + (c.nativeBlockers || []).join(", ") + (c.nativeBlockedCount > 3 ? " +" + (c.nativeBlockedCount - 3) : "") : "…")
-                            : (c && c.engine === "native" ? "рахує…" : "…")
-                        color: "#7d8893"; font.pixelSize: f(12)
+                spacing: seg.gap
+                Repeater {
+                    model: seg.parts
+                    Rectangle {
+                        height: seg.height; radius: height / 2
+                        width: Math.max(seg.height, (seg.width - seg.gap * (seg.parts.length - 1)) * modelData.v / 100)
+                        color: modelData.col
                     }
                 }
             }
         }
 
-        Grid {
-            columns: 2; columnSpacing: 10; rowSpacing: 2
-            Text { text: "Шкода тобі:"; color: "#8b96a1"; font.pixelSize: f(12) }
-            Text { text: s ? root.dmg(s.damageLost) : "–"; color: "#fca5a5"; font.pixelSize: f(12) }
-            Text { text: "Шкода суперу:"; color: "#8b96a1"; font.pixelSize: f(12) }
-            Text { text: s ? root.dmg(s.damageWon) : "–"; color: "#86efac"; font.pixelSize: f(12) }
-            Text { text: "Летал:"; color: "#8b96a1"; font.pixelSize: f(12); visible: !!s && (s.wonLethal > 0 || s.lostLethal > 0) }
-            Text {
-                visible: !!s && (s.wonLethal > 0 || s.lostLethal > 0)
-                text: s ? ("ти вбиваєш " + root.pct(s.wonLethal) + " · тебе " + root.pct(s.lostLethal)) : ""
-                color: s && s.lostLethal > 0 ? "#ef4444" : "#facc15"; font.pixelSize: f(12); font.bold: true
+        // ---- damage: interval plot (p10–p90 range, dot = average) on one shared scale ----
+        Column {
+            width: parent.width; spacing: f(8)
+            visible: !!s
+            Repeater {
+                model: [
+                    { label: tx("Шкода тобі"), d: s ? s.damageLost : null, col: root.cLoss },
+                    { label: tx("Шкода супернику"), d: s ? s.damageWon : null, col: root.cWin }
+                ]
+                Item {
+                    width: col.width; height: f(18)
+                    Text { id: dl; width: f(112); anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: ink2; font.pixelSize: f(12) }
+                    Item {
+                        id: track
+                        anchors.left: dl.right; anchors.leftMargin: f(6); anchors.right: dv.left; anchors.rightMargin: f(10)
+                        anchors.verticalCenter: parent.verticalCenter; height: f(8)
+                        readonly property real sx: width / root.dmgMax
+                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: f(4); radius: f(2); color: raised }
+                        Rectangle {   // p10–p90
+                            visible: !!modelData.d
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: modelData.d ? modelData.d.p10 * track.sx : 0
+                            width: modelData.d ? Math.max(f(4), (modelData.d.p90 - modelData.d.p10) * track.sx) : 0
+                            height: f(4); radius: f(2); color: modelData.col; opacity: 0.45
+                        }
+                        Rectangle {   // average, with a surface ring
+                            visible: !!modelData.d
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: f(12); height: f(12); radius: f(6); color: modelData.col
+                            border.color: root.surface; border.width: f(2)
+                            x: modelData.d ? Math.min(track.width - width, Math.max(0, modelData.d.avg * track.sx - width / 2)) : 0
+                        }
+                    }
+                    Text {
+                        id: dv
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        width: f(70); horizontalAlignment: Text.AlignRight; textFormat: Text.StyledText
+                        text: !modelData.d ? "<font color='" + ink3 + "'>—</font>"
+                            : modelData.d.avg.toFixed(1) + (modelData.d.p10 !== modelData.d.p90 ? "  <font color='" + ink3 + "'>" + modelData.d.p10 + "–" + modelData.d.p90 + "</font>" : "")
+                        color: ink; font.pixelSize: f(12); font.features: { "tnum": 1 }
+                    }
+                }
             }
         }
 
-        Text {
-            visible: !!c && !!c.actual
-            text: c && c.actual ? ("Факт: " + ({ won: "перемога", lost: "поразка", tie: "нічия" })[c.actual.result] + (c.actual.damage ? " " + c.actual.damage : "")) : ""
-            color: "#93c5fd"; font.pixelSize: f(12)
+        // ---- engines side by side (dev only) ----
+
+        // ---- status chips ----
+        Flow {
+            width: parent.width; spacing: f(6)
+            visible: implicitHeight > 0
+            Chip {   // lethal for you: the most important warning
+                visible: !!s && s.lostLethal > 0
+                icon: "☠"; text: tx("Летал тобі ") + root.pct(s ? s.lostLethal : 0)
+                tone: root.tLoss
+            }
+            Chip {
+                visible: !!s && s.wonLethal > 0
+                icon: "⚔"; text: tx("Летал супернику ") + root.pct(s ? s.wonLethal : 0)
+                tone: root.tGold
+            }
+            Chip {
+                visible: !!c && !s && c.engine !== "native" && (c.nativeBlockers || []).length > 0
+                icon: "⚠"; tone: root.tGold
+                text: c ? tx("Не враховано: ") + (c.nativeBlockers || []).join(", ") + (c.nativeBlockedCount > 3 ? " +" + (c.nativeBlockedCount - 3) : "") : ""
+            }
+            Chip {
+                visible: !!c && !!c.actual
+                icon: c && c.actual ? ({ won: "✓", lost: "✕", tie: "=" })[c.actual.result] : ""
+                tone: c && c.actual ? ({ won: root.tWin, lost: root.tLoss, tie: root.ink2 })[c.actual.result] : root.ink2
+                text: c && c.actual ? (tx("Факт: ") + ({ won: tx("перемога"), lost: tx("поразка"), tie: tx("нічия") })[c.actual.result] + (c.actual.damage ? " · " + c.actual.damage : "")) : ""
+            }
+            Chip {
+                visible: !!s && !!s.errors && s.errors.length > 0
+                icon: "⚠"; text: tx("Помилка симулятора"); tone: root.tGold
+            }
         }
-        Text {
-            visible: !!s && !!s.errors && s.errors.length > 0
-            text: "⚠ помилка симулятора"
-            color: "#fbbf24"; font.pixelSize: f(12)
+    }
+
+    // small rounded label with an icon; the tone tints the background, icon and text
+    component Chip: Rectangle {
+        property string icon: ""
+        property alias text: chipText.text
+        property color tone: root.ink2
+        height: chipRow.implicitHeight + root.f(8)
+        width: Math.min(col.width, chipRow.implicitWidth + root.f(16))
+        radius: root.f(6)
+        color: Qt.rgba(tone.r, tone.g, tone.b, 0.14)
+        Row {
+            id: chipRow
+            anchors.verticalCenter: parent.verticalCenter; x: root.f(8)
+            spacing: root.f(6)
+            Text { text: parent.parent.icon; color: parent.parent.tone; font.pixelSize: root.f(12); visible: text !== "" }
+            Text {
+                id: chipText
+                color: parent.parent.tone; font.pixelSize: root.f(12); font.weight: Font.DemiBold
+                width: Math.min(implicitWidth, col.width - root.f(40)); elide: Text.ElideRight
+            }
         }
     }
 }
