@@ -18,6 +18,7 @@ QtObject {
     readonly property string lang: I.resolve(settings.language || "auto", Qt.locale().name)
     function tx(s) { return I.tx(lang, s) }
     property var st: null
+    property var update: null      // /update: { current, latest, available, supported, state, progress, error }
     property var stats: null
     property bool online: false
     property bool edit: false
@@ -110,6 +111,7 @@ QtObject {
         interval: 1000; running: true; repeat: true; triggeredOnStart: true
         onTriggered: {
             app.get("/stats", function (j) { app.stats = j })
+            app.get("/update", function (j) { app.update = j })
             app.get("/ui", function (j) {
                 if (j.settings) app.settings = j.settings
                 if (j.ratingSources) app.ratingSources = j.ratingSources

@@ -1,21 +1,25 @@
 'use strict';
 // Windows smoke test of an INSTALLED BG Sim (used by .github/workflows/windows-test.yml):
-//   runtime\node.exe tools\win-smoke.js "<app dir>" <out dir>
+//   node tools\win-smoke.js "<app dir>" <out dir> [<BG-Sim-windows-x64.zip>]
+// Run it with a node.exe from OUTSIDE the app folder: the updater stops everything that runs from there.
 // 1. starts the daemon on a spare port with a temporary data folder and saves /status, /state, /settings, /ui
 // 2. simulates a few synthetic combats with the app's engine (WebAssembly on Windows) and checks the results
 // 3. renders the overlay panels and every settings tab in Ukrainian and English (runtime\qt\qml.exe, grabToImage)
 // 4. starts the real app with the launcher and takes a desktop screenshot with the control window open
+// 5. (with the zip) in-app update: a local feed offers the zip as v9.9.9; update, restart, files replaced
 // Writes results.json + PNGs to <out dir>; exits 1 when a check fails.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
 const APP = path.resolve(process.argv[2]);
 const OUT = path.resolve(process.argv[3] || 'out');
 fs.mkdirSync(OUT, { recursive: true });
-const NODE = process.execPath;
+const NODE = path.join(APP, 'runtime', 'node.exe');   // the app's own node (signed) for the daemon / launcher
+const UPDATE_ZIP = process.argv[4] ? path.resolve(process.argv[4]) : null;
 const QML = path.join(APP, 'runtime', 'qt', 'qml.exe');
 const results = { app: APP, checks: [] };
 const check = (name, ok, info) => { results.checks.push({ name, ok: !!ok, info }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (info ? '  ' + JSON.stringify(info) : '')); };
@@ -138,6 +142,52 @@ function side(board) {
     check('overlay process (qml.exe) running', /qml\.exe/i.test(procs));
   } catch {}
   await get(8787, '/quit', 'POST');
+  for (let t = 0; t < 20 && await get(8787, '/status'); t++) await sleep(500);
+
+  // ---- 5. in-app update from a local feed ----
+  if (UPDATE_ZIP) {
+    const zipBuf = fs.readFileSync(UPDATE_ZIP);
+    const sha = crypto.createHash('sha256').update(zipBuf).digest('hex');
+    const feed = { tag_name: 'v9.9.9', html_url: 'http://127.0.0.1:8898/', assets: [{ name: 'BG-Sim-windows-x64.zip', size: zipBuf.length,
+      digest: 'sha256:' + sha, browser_download_url: 'http://127.0.0.1:8898/pkg.zip' }] };
+    const srv = http.createServer((req, res) => {
+      if (req.url === '/latest.json') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(feed)); }
+      else if (req.url === '/pkg.zip') { res.writeHead(200, { 'content-length': zipBuf.length }); res.end(zipBuf); }
+      else { res.writeHead(404); res.end(); }
+    }).listen(8898, '127.0.0.1');
+    const readme = path.join(APP, 'README.txt');
+    fs.writeFileSync(readme, 'TAMPERED');
+    spawn(NODE, [path.join(APP, 'src', 'launcher.js')], { cwd: APP, env: { ...appEnv, BGSIM_UPDATE_FEED: 'http://127.0.0.1:8898/latest.json' }, detached: true, stdio: 'ignore' }).unref();
+    const s1 = await waitFor(8787, '/status', 60000);
+    const u = s1 && await get(8787, '/update/check', 'POST');
+    check('update: v9.9.9 offered, this build can update itself', u && u.available && u.supported, u);
+    const t0 = Date.now();
+    await get(8787, '/update/install', 'POST');
+    let down = false, back = null;
+    for (let t = 0; t < 240; t++) {
+      const j = await get(8787, '/status');
+      if (!j) down = true;
+      else if (down && j.startedAt !== s1.startedAt) { back = j; break; }
+      await sleep(500);
+    }
+    check('update: app stopped and started again', down && !!back, { seconds: Math.round((Date.now() - t0) / 1000) });
+    check('update: files replaced (README.txt restored)', fs.readFileSync(readme, 'utf8') !== 'TAMPERED');
+    let ulog = ''; try { ulog = fs.readFileSync(path.join(DATA, 'update.log'), 'utf8'); } catch {}
+    results.updateLog = ulog;
+    check('update: log says installed (checksum verified)', /update installed/.test(ulog) && /verified/.test(ulog));
+    if (back) {
+      await get(8787, '/ui/show', 'POST'); await sleep(5000);
+      const shot2 = path.join(OUT, 'desktop-after-update.png');
+      try {
+        execFileSync('powershell.exe', ['-NoProfile', '-Command',
+          'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;'
+          + '$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($bmp);'
+          + `$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $bmp.Save('${shot2}')`], { timeout: 30000 });
+      } catch {}
+      await get(8787, '/quit', 'POST');
+    }
+    srv.close();
+  }
 
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));
   const failed = results.checks.filter((c) => !c.ok);

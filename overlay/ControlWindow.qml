@@ -59,6 +59,17 @@ ApplicationWindow {
                   "no-ocr-language": tx("немає англійського OCR у Windows"), "timeout": tx("OCR не відповідає"),
                   "helper-exited": tx("помічник OCR зупинився") })[e] || e
     }
+    // update row text for the App tab
+    function updText(u) {
+        if (!u) return "—"
+        const v = (x) => (String(x).charAt(0) === "v" ? x : "v" + x)
+        if (u.state === "checking") return tx("перевіряю…")
+        if (u.state === "downloading") return tx("завантажую… ") + u.progress + "%"
+        if (u.state === "installing") return tx("встановлюю — BG Sim перезапуститься")
+        if (u.state === "error") return tx("не вдалося: ") + u.error
+        if (u.available) return tx("доступна ") + v(u.latest) + (u.supported ? "" : tx(" — завантаж із GitHub"))
+        return tx("у тебе остання версія") + " (" + v(u.current) + ")"
+    }
     function since(iso) { return iso ? Qt.formatDateTime(new Date(iso), "dd.MM hh:mm") : "—" }
 
     ScrollView {
@@ -116,7 +127,7 @@ ApplicationWindow {
                 TabButton { text: tx("Стан") }
                 TabButton { text: tx("Панелі") }
                 TabButton { text: tx("Симуляція") }
-                TabButton { text: tx("Програма") }
+                TabButton { text: tx("Програма") + (app.update && app.update.available ? "  •" : "") }
             }
 
             StackLayout {
@@ -271,6 +282,28 @@ ApplicationWindow {
                             model: [ { t: tx("Авто (як у системі)"), v: "auto" }, { t: "Українська", v: "uk" }, { t: "English", v: "en" } ]
                             value: app.settings.language || "auto"
                             onActivated: (v) => app.setSetting("language", v)
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                Layout.fillWidth: true; spacing: 0
+                                Label { text: tx("Оновлення") }
+                                Label {
+                                    Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 11
+                                    text: w.updText(app.update)
+                                    color: app.update && app.update.available ? "#e8b64c" : app.update && app.update.state === "error" ? "#f07172" : w.ink3
+                                }
+                            }
+                            Button {
+                                readonly property var u: app.update
+                                readonly property bool busy: !!u && (u.state === "checking" || u.state === "downloading" || u.state === "installing")
+                                readonly property bool canInstall: !!u && u.available && u.supported
+                                text: canInstall ? tx("Оновити") : tx("Перевірити")
+                                highlighted: canInstall
+                                flat: !canInstall
+                                enabled: !busy
+                                onClicked: app.post(canInstall ? "/update/install" : "/update/check")
+                            }
                         }
                         RowLayout {
                             Label { text: tx("Версія"); color: w.ink2; Layout.fillWidth: true }

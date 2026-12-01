@@ -1,6 +1,6 @@
 # Manual Windows smoke test of a published release: installs BG-Sim-setup.exe on a fresh Windows runner, starts the app,
 # simulates a few combats with the WebAssembly engine, renders the panels / settings tabs (uk + en) and takes a desktop
-# screenshot. Results (results.json, PNGs, logs) are uploaded as the "windows-test" artifact.
+# screenshot, then tests the in-app updater against a local feed. Results (results.json, PNGs, logs) are uploaded as the "windows-test" artifact.
 #   Actions → windows-test → Run workflow (tag = the release to test)
 #   or test an unreleased build: run "release" manually (test build), then windows-test with run_id = that run's id
 name: windows-test
@@ -36,8 +36,9 @@ jobs:
             gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -n windows -D art
             New-Item -ItemType Directory -Force dl | Out-Null
             Copy-Item (Get-ChildItem art -Recurse -Filter BG-Sim-setup.exe | Select-Object -First 1).FullName dl\
+            Copy-Item (Get-ChildItem art -Recurse -Filter BG-Sim-windows-x64.zip | Select-Object -First 1).FullName dl\
           } else {
-            gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p BG-Sim-setup.exe -D dl
+            gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p BG-Sim-setup.exe -p BG-Sim-windows-x64.zip -D dl
           }
       - name: Install (silent, per user)
         shell: pwsh
@@ -50,7 +51,8 @@ jobs:
         shell: pwsh
         run: |
           $app = Join-Path $env:LOCALAPPDATA 'Programs\BG Sim'
-          & "$app\runtime\node.exe" tools\win-smoke.js "$app" out
+          # the runner's own node: the in-app updater stops everything that runs from the app folder
+          node tools\win-smoke.js "$app" out dl\BG-Sim-windows-x64.zip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         if: always()

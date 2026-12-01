@@ -11,6 +11,7 @@ const { History } = require('./history');
 const boards = require('./boards');
 const { DATA } = require('./paths');
 const { VERSION_TEXT } = require('./version');
+const updater = require('./updater');
 const native = require('./native/engine');
 
 
@@ -421,6 +422,12 @@ async function main() {
         hsDir: CFG.hsDir,
         startedAt, cpus: os.cpus().length, settings,
       });
+    } else if (req.url === '/update' && req.method === 'GET') {
+      json(res, updater.status());
+    } else if (req.url === '/update/check' && req.method === 'POST') {
+      updater.check().then((u) => json(res, u));
+    } else if (req.url === '/update/install' && req.method === 'POST') {
+      updater.install(bye, DATA).then((u) => json(res, u), (e) => { res.writeHead(400); res.end(String(e.message)); });
     } else if (req.url === '/ui/show' && req.method === 'POST') {
       showSeq++;
       json(res, { showSeq });
@@ -453,6 +460,10 @@ async function main() {
       res.end(JSON.stringify({ ...state, buffs }));
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.port, '127.0.0.1', () => console.log(`[bg-sim] http://127.0.0.1:${CFG.port}/state  threads=${CFG.threads} budget=${CFG.timeMs}ms`));
+
+  // updates: first check shortly after start, then twice a day (one GitHub API request each)
+  setTimeout(() => updater.check(), 20000);
+  setInterval(() => updater.check(), 12 * 3600 * 1000);
 
   process.on('SIGINT', bye);
   process.on('SIGTERM', bye);

@@ -29,6 +29,11 @@ SystemTrayIcon {
             onTriggered: tray.app.setEdit(!tray.app.edit)
         }
         MenuSeparator {}
+        MenuItem {
+            visible: !!tray.app.update && tray.app.update.available && tray.app.update.supported
+            text: tx("Оновити до ") + (tray.app.update ? tray.app.update.latest : "")
+            onTriggered: tray.app.post("/update/install")
+        }
         MenuItem { text: tx("Закрити програму"); onTriggered: tray.app.quit() }
     }
 }
