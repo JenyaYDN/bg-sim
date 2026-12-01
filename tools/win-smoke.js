@@ -164,12 +164,15 @@ function side(board) {
     const t0 = Date.now();
     await get(8787, '/update/install', 'POST');
     let down = false, back = null;
+    const timeline = [];
     for (let t = 0; t < 240; t++) {
       const j = await get(8787, '/status');
       if (!j) down = true;
       else if (down && j.startedAt !== s1.startedAt) { back = j; break; }
+      if (!down && t % 4 === 0) timeline.push(await get(8787, '/update'));
       await sleep(500);
     }
+    results.updateTimeline = timeline;
     check('update: app stopped and started again', down && !!back, { seconds: Math.round((Date.now() - t0) / 1000) });
     check('update: files replaced (README.txt restored)', fs.readFileSync(readme, 'utf8') !== 'TAMPERED');
     let ulog = ''; try { ulog = fs.readFileSync(path.join(DATA, 'update.log'), 'utf8'); } catch {}
@@ -187,6 +190,8 @@ function side(board) {
       await get(8787, '/quit', 'POST');
     }
     srv.close();
+    for (const f of fs.readdirSync(DATA)) if (/\.log$/.test(f)) fs.copyFileSync(path.join(DATA, f), path.join(OUT, 'data-' + f));
+    try { results.helperProcs = execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process powershell,node,qml -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,Path | Format-Table -AutoSize | Out-String -Width 300'], { encoding: 'utf8' }); } catch {}
   }
 
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));

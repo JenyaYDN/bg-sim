@@ -152,6 +152,8 @@ async function install(exit, dataDir) {
       setTimeout(exit, 1500);  // let the UI show "installing" before everything closes
     } catch (e) {
       st.state = 'error'; st.error = e.message;
+      console.error('[bg-sim] update failed:', e.stack || e.message);
+      try { fs.appendFileSync(path.join(dataDir, 'update.log'), `${new Date().toISOString()} update failed: ${e.stack || e.message}\n`); } catch {}
       try { fs.unlinkSync(file); } catch {}
     }
   })();
