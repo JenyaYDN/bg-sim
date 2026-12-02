@@ -41,7 +41,7 @@ QtObject {
         if (c.status === Component.Ready) tray = c.createObject(app, { app: app })
         else console.warn("[bg-sim] no tray icon: " + c.errorString())
     }
-    property var settings: ({ showPrediction: true, showStats: true, showBuffs: true, showTribes: true, predStyle: "bar", language: "auto", statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
+    property var settings: ({ showPrediction: true, showStats: true, showBuffs: true, showTribes: true, showHeroPick: true, predStyle: "bar", language: "auto", statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
 
     // layout (logical px from the top-left screen corner; s = scale)
     property real predX: 20;  property real predY: 240; property real predS: 1
@@ -53,8 +53,12 @@ QtObject {
     property bool buffsCustom: false   // false: the buffs strip sits in the bottom-right corner
     property real tribesX: 16; property real tribesY: 150; property real tribesS: 1
     property bool tribesCustom: false  // false: left of the game's hero leaderboard, level with its top
+    property real heroX: 0; property real heroY: 0; property real heroS: 1
+    property bool heroCustom: false    // false: the badges sit above the game's hero portraits
     // the game draws a centred 16:9 board: its left edge on wider screens
     readonly property real boardLeft: Math.max(0, (scrW - scrH * 16 / 9) / 2)
+    // hero pick: centre-to-centre distance of the hero portraits (a share of the 16:9 board width)
+    readonly property real heroGap: Math.round(scrH * 16 / 9 * 0.1475)
 
     // keep a panel fully on screen (a layout saved on a bigger / unscaled screen may point outside this one)
     function cx(x, w) { return Math.max(0, Math.min(x, scrW - w)) }
@@ -65,11 +69,13 @@ QtObject {
         statsX = scrW - 320; statsY = 90; statsS = 1
         buffsX = 20; buffsY = 160; buffsS = 1; buffsCustom = false
         tribesX = 16; tribesY = 150; tribesS = 1; tribesCustom = false
+        heroX = 0; heroY = 0; heroS = 1; heroCustom = false
         barX = 0; barY = 0; barS = 1; barCustom = false
     }
     function layoutJson() {
         const l = { pred: { x: predX, y: predY, s: predS }, stats: { x: statsX, y: statsY, s: statsS } }
         if (tribesCustom) l.tribes = { x: tribesX, y: tribesY, s: tribesS }
+        if (heroCustom) l.heropick = { x: heroX, y: heroY, s: heroS }
         if (buffsCustom) l.buffs = { x: buffsX, y: buffsY, s: buffsS }
         if (barCustom) l.bar = { x: barX, y: barY, s: barS }
         return l
@@ -81,6 +87,7 @@ QtObject {
         if (l.buffs) { buffsX = l.buffs.x; buffsY = l.buffs.y; buffsS = l.buffs.s || 1; buffsCustom = true }
         if (l.bar) { barX = l.bar.x; barY = l.bar.y; barS = l.bar.s || 1; barCustom = true }
         if (l.tribes) { tribesX = l.tribes.x; tribesY = l.tribes.y; tribesS = l.tribes.s || 1; tribesCustom = true }
+        if (l.heropick) { heroX = l.heropick.x; heroY = l.heropick.y; heroS = l.heropick.s || 1; heroCustom = true }
     }
     function post(path, body) {
         var x = new XMLHttpRequest()
@@ -122,6 +129,14 @@ QtObject {
     property Timer pollState: Timer {
         interval: 250; running: true; repeat: true; triggeredOnStart: true
         onTriggered: app.get("/state", function (j) { app.st = j; app.online = true })
+    }
+    // leaderboard hover: only polled while in a game (the daemon reads the pointer only then, too)
+    property var hover: null
+    property Timer pollHover: Timer {
+        interval: 60; repeat: true
+        running: app.online && !!app.st && app.st.inGame && app.settings.showPeek !== false && !app.edit
+        onRunningChanged: if (!running) app.hover = null
+        onTriggered: app.get("/hover", function (j) { app.hover = j.hover || null })
     }
     property Timer pollSlow: Timer {
         interval: 1000; running: true; repeat: true; triggeredOnStart: true
@@ -183,8 +198,28 @@ QtObject {
         visible: app.edit || (app.settings.showTribes !== false && app.panelsAllowed && app.online && !!app.st && app.st.inGame && !!app.st.tribes)
         // default: in the dark strip left of the leaderboard (it starts ~230 px from the board's edge at 1080 p), level with its top
         px: app.tribesCustom ? app.cx(app.tribesX, width) : Math.round(app.boardLeft + 14 * app.scrH / 1080)
-        py: app.tribesCustom ? app.cy(app.tribesY, height) : Math.round(140 * app.scrH / 1080); s: app.tribesS
+        py: app.tribesCustom ? app.cy(app.tribesY, height) : Math.round(170 * app.scrH / 1080); s: app.tribesS
         TribesPanel { k: app.tribesS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
+    }
+
+    // hero pick: average place above each offered hero (only while the pick is open)
+    property PanelWindow heroWin: PanelWindow {
+        scopeName: "bg-sim-heropick"
+        visible: app.edit || (app.settings.showHeroPick !== false && app.panelsAllowed && app.online && !!app.st && app.st.inGame && !!app.st.heroChoice)
+        // default: centred, in the band above the portraits
+        px: app.heroCustom ? app.cx(app.heroX, width) : Math.max(0, Math.round((app.scrW - width) / 2))
+        py: app.heroCustom ? app.cy(app.heroY, height) : Math.round(240 * app.scrH / 1080); s: app.heroS
+        HeroPickPanel { k: app.heroS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit; gap: app.heroGap }
+    }
+
+    // pointer on an opponent's hero icon in the game's leaderboard: the board I last fought, right of the icon
+    property PanelWindow peekWin: PanelWindow {
+        scopeName: "bg-sim-peek"
+        visible: !!app.hover && app.panelsAllowed && app.settings.showPeek !== false
+        readonly property real kk: app.scrH / 1080
+        px: Math.round(app.boardLeft + 368 * kk)
+        py: app.hover ? app.cy(Math.round((160 + 94 * (app.hover.place - 1) + 47) * kk - height / 2), height) : 0
+        PeekPanel { k: Math.max(0.8, app.scrH / 1080); lang: app.lang; hover: app.hover }
     }
 
     // ---- layout editor: full-screen, takes input only while editing ----
@@ -242,6 +277,16 @@ QtObject {
                 baseH: app.tribesWin.panel ? app.tribesWin.panel.height / app.tribesS : 180
                 onMoved: (x, y) => { app.tribesX = x; app.tribesY = y; app.tribesCustom = true }
                 onScaled: (s) => { app.tribesS = s; if (!app.tribesCustom) { app.tribesX = app.tribesWin.px; app.tribesY = app.tribesWin.py; app.tribesCustom = true } }
+            }
+
+            EditFrame {
+                visible: app.settings.showHeroPick !== false
+                label: tx("Вибір героя")
+                fx: app.heroWin.px; fy: app.heroWin.py; fs: app.heroS
+                baseW: app.heroWin.panel ? app.heroWin.panel.width / app.heroS : 1000
+                baseH: app.heroWin.panel ? app.heroWin.panel.height / app.heroS : 60
+                onMoved: (x, y) => { app.heroX = x; app.heroY = y; app.heroCustom = true }
+                onScaled: (s) => { app.heroS = s; if (!app.heroCustom) { app.heroX = app.heroWin.px; app.heroY = app.heroWin.py; app.heroCustom = true } }
             }
 
             Rectangle {

@@ -24,6 +24,7 @@ jobs:
       - name: Build Linux package
         run: |
           command -v g++-12 || { sudo apt-get update && sudo apt-get install -y g++-12; }   # preinstalled on the runner image
+          dpkg -s libx11-dev >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y libx11-dev; }   # native/xcursor
           CXX=g++-12 tools/make-dist.sh
       - uses: actions/upload-artifact@v7
         with:

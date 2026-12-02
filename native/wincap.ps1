@@ -27,6 +27,17 @@ public static class WinCap {
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  // mouse position relative to the window's client area + its size, "x|y|w|h" (real pixels); "" = no window / minimized
+  // (leaderboard hover: src/pointer.js). Read-only: GetCursorPos only reads where the pointer is.
+  public static string Cursor(IntPtr hwnd) {
+    if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || IsIconic(hwnd)) return "";
+    RECT r; GetClientRect(hwnd, out r);
+    POINT o = new POINT(); ClientToScreen(hwnd, ref o);
+    POINT c; if (!GetCursorPos(out c)) return "";
+    return (c.X - o.X) + "|" + (c.Y - o.Y) + "|" + (r.R - r.L) + "|" + (r.B - r.T);
+  }
+  public static bool Alive(IntPtr hwnd) { return hwnd != IntPtr.Zero && IsWindow(hwnd); }
   static WinCap() { SetProcessDPIAware(); }  // real pixels, not 125%-scaled ones
 
   // whole client area of the window; null + error when it cannot be captured
@@ -164,6 +175,7 @@ function Find-HsWindow([string]$name = 'Hearthstone') {  # another process name 
 function Reply($obj) { [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
 
 if (-not $engine) { Reply @{ ok = $false; error = 'no-ocr-language' } }
+$script:hsWin = [IntPtr]::Zero
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   if (-not $line.Trim()) { continue }
   try {
@@ -171,6 +183,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     if ($req.cmd -eq 'fg') {  # {"cmd":"fg"} -> {"pid":123,"name":"Hearthstone"} of the foreground window
       $pid_, $name = [WinCap]::Foreground().Split('|', 2)
       Reply @{ ok = $true; pid = [int]$pid_; name = $name }; continue
+    }
+    if ($req.cmd -eq 'cursor') {  # {"cmd":"cursor"} -> {"x":..,"y":..,"w":..,"h":..} relative to Hearthstone's client area
+      if (-not [WinCap]::Alive($script:hsWin)) { $script:hsWin = Find-HsWindow }  # cached: Get-Process is slow at 20 requests/s
+      $c = [WinCap]::Cursor($(if ($req.process) { Find-HsWindow $req.process } else { $script:hsWin }))  # "process": tests only
+      if (-not $c) { Reply @{ ok = $false; error = 'no-window' }; continue }
+      $x, $y, $w, $h = $c.Split('|')
+      Reply @{ ok = $true; x = [int]$x; y = [int]$y; w = [int]$w; h = [int]$h }; continue
     }
     if ($req.cmd -eq 'icon') {  # {"cmd":"icon","pid":123,"icon":"...\\bgsim.ico"} -> windows that got the icon now
       $n = [WinCap]::SetIcon([int]$req.pid, [string]$req.icon)

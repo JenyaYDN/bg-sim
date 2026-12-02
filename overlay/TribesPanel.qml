@@ -18,14 +18,26 @@ Rectangle {
     readonly property color hairline: "#1affffff"
     readonly property color ink: "#eef1f5"
     readonly property color ink2: "#9aa3ae"
+    readonly property color good: "#53c556"
+    readonly property color bad: "#f07172"
+    readonly property bool anyPlace: items.some(function (it) { return !!it.p })
 
     readonly property var info: st && st.tribes ? st.tribes
-                                : forceShow ? { found: ["DEMON", "MURLOC", "PIRATE", "UNDEAD"], total: 5 } : null
+                                : forceShow ? { found: ["DEMON", "MURLOC", "PIRATE", "UNDEAD"], total: 5,
+                                                place: { DEMON: { all: { games: 900, avg: 4.21 } }, MURLOC: { own: { games: 4, avg: 3.75 } }, PIRATE: {}, UNDEAD: { all: { games: 50, avg: 4.88 } } } } : null
+    // average place when I played this type: all players' (from 20 games), else mine; "" = no games yet
+    readonly property int minAll: 20
+    function place(t) {
+        const p = info && info.place ? info.place[t] : null
+        if (!p) return null
+        if (p.all && p.all.games >= minAll) return p.all
+        return p.own || null
+    }
     // found types, then a "?" for each one not seen yet
     readonly property var items: {
         if (!info) return []
-        const out = info.found.map(function (t) { return { t: Tr.name(lang, t), c: Tr.color(t), known: true } })
-        for (let i = info.found.length; i < info.total; i++) out.push({ t: "?", c: "#5b636e", known: false })
+        const out = info.found.map(function (t) { return { t: Tr.name(lang, t), c: Tr.color(t), known: true, p: place(t) } })
+        for (let i = info.found.length; i < info.total; i++) out.push({ t: "?", c: "#5b636e", known: false, p: null })
         return out
     }
 
@@ -43,7 +55,7 @@ Rectangle {
         id: col
         x: f(10); y: f(9)
         spacing: f(6)
-        Text { text: tx("Типи"); color: root.ink2; font.pixelSize: f(11) }
+        Text { text: root.anyPlace ? tx("Типи · сер. місце") : tx("Типи"); color: root.ink2; font.pixelSize: f(11) }
         Rectangle { width: Math.max(col.width, f(96)); height: 1; color: root.hairline }
         Repeater {
             model: root.items
@@ -54,8 +66,18 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
+                    // names share one width so the places line up
+                    width: root.anyPlace ? f(82) : implicitWidth
                     text: modelData.t; font.pixelSize: f(14); font.bold: modelData.known
                     color: modelData.known ? root.ink : root.ink2
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    visible: root.anyPlace
+                    width: f(34); horizontalAlignment: Text.AlignRight
+                    text: modelData.p ? modelData.p.avg.toFixed(1) : (modelData.known ? "—" : "")
+                    color: !modelData.p ? root.ink2 : modelData.p.avg <= 4.0 ? root.good : modelData.p.avg >= 5.0 ? root.bad : root.ink
+                    font.pixelSize: f(14); font.bold: !!modelData.p
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }

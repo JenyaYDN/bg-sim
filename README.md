@@ -6,9 +6,11 @@ At the start of every Battlegrounds combat BG Sim takes both boards from the gam
 hundreds of thousands of times with its own C++ engine and shows, in an overlay above the game:
 - **win / tie / loss** odds;
 - expected damage both ways and the chance of lethal;
-- your Battlegrounds rating and game history (session, last 10 games, average place).
+- your Battlegrounds rating and game history (session, last 10 games, average place);
+- the board of any opponent you have fought: point at their hero in the game's hero list.
 
-BG Sim **only reads** the game's log file (and, in the Battlegrounds lobby, the rating number on screen).
+BG Sim **only reads** the game's log file (and, in the Battlegrounds lobby, the rating number on screen;
+in a game, where the mouse pointer is, for the hero list).
 It never changes the game, never reads its memory and never clicks anything for you.
 
 The program's interface is in Ukrainian for now.
@@ -59,6 +61,7 @@ Linux:
 ```sh
 npm ci
 make -C native          # engine built for your CPU
+make -C native xcursor  # optional (needs libX11 headers): opponent board on hover over the hero list
 ./run.sh                # daemon + overlay (Ctrl+C stops both)
 ```
 Distributable package: `tools/make-dist.sh` → `dist/bg-sim-linux-x64.tar.gz`.

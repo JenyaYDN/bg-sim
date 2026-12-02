@@ -221,6 +221,16 @@ ApplicationWindow {
                             onToggled: (v) => app.setSetting("showTribes", v)
                         }
                         SwitchRow {
+                            text: tx("Вибір героя"); hint: tx("середнє місце над кожним героєм")
+                            checked: app.settings.showHeroPick !== false
+                            onToggled: (v) => app.setSetting("showHeroPick", v)
+                        }
+                        SwitchRow {
+                            text: tx("Стіл суперника"); hint: tx("наведи на іконку героя в лідерборді")
+                            checked: app.settings.showPeek !== false
+                            onToggled: (v) => app.setSetting("showPeek", v)
+                        }
+                        SwitchRow {
                             text: tx("Рейтинг та історія ігор"); hint: tx("між боями, коли прогноз схований")
                             checked: app.settings.showStats
                             onToggled: (v) => app.setSetting("showStats", v)

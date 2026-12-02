@@ -11,3 +11,6 @@ portable: bgsim.cpp
 # installer: build for the local CPU
 bgsim.local: bgsim.cpp
 	$(CXX) $(CXXFLAGS) -o $@ $<
+# mouse position over X11/XWayland windows (leaderboard hover); needs libX11
+xcursor: xcursor.c
+	$(CC) -O2 -s -Wall -o $@.tmp $< -lX11 && mv -f $@.tmp $@

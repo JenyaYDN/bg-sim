@@ -9,6 +9,8 @@ cp -r src overlay $OUT/
 rm -f $OUT/src/worker.js $OUT/src/pool.js $OUT/src/launcher.js
 cp native/bgsim.cpp native/Makefile $OUT/native/
 make -C native -s portable && mv native/bgsim.portable $OUT/native/bgsim
+# leaderboard hover helper (libX11 only); without it the feature is just off
+cp native/xcursor.c $OUT/native/ && make -C native -s xcursor && cp native/xcursor $OUT/native/xcursor
 [ -f LICENSE ] && cp LICENSE $OUT/
 for f in INSTALL-Linux.md INSTALL-Linux.uk.md; do [ -f $f ] && cp $f $OUT/; done
 cp run.sh launch.sh dist-files/install.sh dist-files/README.md dist-files/THIRD_PARTY_NOTICES.txt $OUT/

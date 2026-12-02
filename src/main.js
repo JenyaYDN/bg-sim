@@ -16,6 +16,7 @@ const updater = require('./updater');
 const native = require('./native/engine');
 const { lobbyTribes, LOBBY_SIZE } = require('./tribes');
 const share = require('./share');
+const { Pointer, leaderboardSlot } = require('./pointer');
 
 
 const { execFile } = require('child_process');
@@ -41,6 +42,8 @@ const settings = {
   showStats: true,        // overlay panel with rating / history
   showBuffs: true,        // overlay strip with player-wide buffs (Tavern spells, Blood Gems, free refreshes, ...)
   showTribes: true,       // overlay strip with the lobby's minion types
+  showHeroPick: true,     // average place above each hero in the hero pick
+  showPeek: true,         // pointer on an opponent's hero in the game's leaderboard: the board I last fought (Linux: native/xcursor)
   shareStats: false,      // send anonymous game + combat records to the community statistics (opt-in, src/share.js)
   shareAsked: false,      // the first-start question about sharing was answered (overlay/ConsentWindow.qml)
   language: 'auto',       // UI language: 'auto' (system locale) | 'uk' | 'en'
@@ -228,9 +231,11 @@ async function main() {
 
   let gameNo = 0; // n-th game in the current log file (same numbering as tools/collect-boards.js)
   let gameCombats = []; // this game's recorded combats, for the community statistics
+  const seenBoards = new Map(); // opponent PLAYER_ID -> their board at our last combat (leaderboard hover)
   gs.on('game-start', (type) => {
     gameNo++;
     gameCombats = [];
+    seenBoards.clear();
     state.inGame = true; state.combat = null; state.last = null; state.recent = []; touch();
     if (live) {
       ratingBefore = null;
@@ -275,6 +280,7 @@ async function main() {
 
   let backlog = null; // combat seen during catch-up whose animation may still be playing
   gs.on('combat', (battleInfo, meta) => {
+    if (meta.oppPlayerId) seenBoards.set(meta.oppPlayerId, { index: meta.index, turn: meta.turn, hero: meta.oppHero, ...briefBoard(battleInfo.opponentBoard) });
     if (!live) { backlog = { battleInfo, meta, result: null }; return; }
     startCombat(battleInfo, meta);
   });
@@ -310,6 +316,8 @@ async function main() {
   }
 
   gs.on('result', (r, meta) => {
+    const seen = meta.oppPlayerId && seenBoards.get(meta.oppPlayerId);
+    if (seen && seen.index === meta.index) Object.assign(seen, { result: r.result, damage: r.damage | 0 });
     if (!live) { if (backlog && backlog.meta.index === meta.index) backlog.result = r; return; }
     const c = state.combat;
     if (!c || c.meta.index !== meta.index) return;
@@ -415,6 +423,26 @@ async function main() {
     state.inGame = false; state.combat = null; touch();
   }, 5000).unref();
 
+  // ---- leaderboard hover: the pointer on an opponent's hero icon shows the board I last fought (src/pointer.js) ----
+  const pointer = new Pointer(IS_WIN ? history.ocr.win : null);
+  setInterval(() => { if (state.inGame && state.hsActive && settings.showPeek !== false) pointer.start(); else pointer.stop(); }, 1000).unref();
+  function hoverView() {
+    if (!state.inGame || !state.hsActive || settings.showPeek === false) return null;
+    const slot = leaderboardSlot(pointer.pos);
+    if (!slot) return null;
+    const row = gs.leaderboard().find((r) => r.place === slot);
+    if (!row || row.isMe) return null;
+    const seen = seenBoards.get(row.playerId) || null;
+    const cur = state.combat;
+    // the combat being animated: its result would be a spoiler
+    const hideResult = seen && cur && cur.meta.index === seen.index && !cur.actual;
+    const turnNow = Math.ceil((gs.entities.get(gs.gameEntityId)?.get('TURN') || 0) / 2);
+    return { place: slot, playerId: row.playerId, hero: row.cardId, heroName: heroName(row.cardId), hp: row.hp, dead: row.hp <= 0,
+      seen: seen && { turn: seen.turn, turnsAgo: Math.max(0, turnNow - seen.turn), tier: seen.tier, ghost: seen.hero !== row.cardId && /KelThuzad/i.test(seen.hero),
+        result: hideResult ? null : seen.result || null, damage: hideResult ? 0 : seen.damage || 0,
+        minions: seen.minions.map((m) => ({ ...m, name: cards.getCard(m.id)?.name || m.id })) } };
+  }
+
   // ---- HTTP for the overlay ----
   const bye = async () => {
     // started by the Windows launcher: take the overlay down too (uninstaller / quit), so no files stay in use
@@ -507,6 +535,8 @@ async function main() {
       });
     } else if (req.url === '/ui') {
       json(res, { layout: ui, editSeq, showSeq, settings, ratingSources: RATING_SOURCES, version: VERSION_TEXT });
+    } else if (req.url === '/hover') {
+      json(res, { hover: hoverView(), active: !!pointer.proc });
     } else if (req.url.startsWith('/stats')) {
       json(res, { ...history.view(heroName), inGame: state.inGame, inCombat: !!(state.combat && !state.combat.actual && state.inGame),
         community: communityView(), share: { enabled: settings.shareStats, queued: share.queued() } });
@@ -515,7 +545,16 @@ async function main() {
       let tribes = null;
       if (state.inGame) try { buffs = gs.myBuffs(); if (buffs) buffs = withRelevance(buffs); } catch { buffs = null; }
       if (state.inGame) try { tribes = { found: lobbyTribes(gs.lobbyMinions(), cards), total: LOBBY_SIZE }; } catch { tribes = null; }
-      json(res, { ...state, buffs, tribes });
+      let heroChoice = null;
+      if (state.inGame) try {
+        const opts = gs.heroOptions();
+        if (opts && opts.length) {
+          const ps = placeStats();
+          heroChoice = opts.map((h) => { const name = heroName(h.cardId); return { cardId: h.cardId, name, ...(ps.heroes.get(name) || {}) }; });
+        }
+      } catch { heroChoice = null; }
+      if (tribes) { const ps = placeStats(); tribes.place = Object.fromEntries(tribes.found.map((t) => [t, ps.tribes.get(t) || {}])); }
+      json(res, { ...state, buffs, tribes, heroChoice });
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.port, '127.0.0.1', () => console.log(`[bg-sim] http://127.0.0.1:${CFG.port}/state  threads=${CFG.threads} budget=${CFG.timeMs}ms`));
 
@@ -527,6 +566,30 @@ async function main() {
     if (!c || !c.games) return c ? { games: 0 } : null;
     return { at: c.at, games: c.games, installs: c.installs, heroes: (c.heroes || []).map((r) => ({ ...r, name: heroName(r.key) })),
       lobby: c.lobby || [], mine: c.mine || [] };
+  };
+  // average place per hero (by name: skins share it) and per type I played: { own: {games, avg}, all: {games, avg} }
+  // own = my games (solo), all = the community statistics; cached until either changes
+  let psCache = null, psKey = '';
+  const placeStats = () => {
+    const c = share.getCommunity();
+    const key = history.games.length + '|' + (c && c.at);
+    if (psCache && psKey === key) return psCache;
+    const b = history.breakdown(heroName);
+    const put = (m, k, which, games, avg) => { if (!games) return; const o = m.get(k) || {}; o[which] = { games, avg }; m.set(k, o); };
+    const heroes = new Map(), tribes = new Map();
+    for (const r of b.heroes) put(heroes, r.name, 'own', r.games, r.avgPlace);
+    for (const r of b.mine) put(tribes, r.key, 'own', r.games, r.avgPlace);
+    if (c && c.games) {
+      const byName = new Map();  // several ids can share a name (re-released heroes)
+      for (const r of c.heroes || []) {
+        const n = heroName(r.key), o = byName.get(n) || { games: 0, sum: 0 };
+        o.games += r.games; o.sum += r.avgPlace * r.games; byName.set(n, o);
+      }
+      for (const [n, o] of byName) put(heroes, n, 'all', o.games, o.sum / o.games);
+      for (const r of c.mine || []) put(tribes, r.key, 'all', r.games, r.avgPlace);
+    }
+    psCache = { heroes, tribes }; psKey = key;
+    return psCache;
   };
   setInterval(() => { if (settings.shareStats && share.queued()) share.flush(shareLog); }, 10 * 60 * 1000);
   setTimeout(() => share.fetchCommunity(shareLog), 30000);

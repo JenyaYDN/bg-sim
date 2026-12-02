@@ -99,11 +99,14 @@ function side(board) {
   st.combat.sims = { native: st.combat.sim };
   const stats = { rating: 6202, session: { startedAt: new Date().toISOString(), startRating: 6150, games: 3, avgPlace: 3.3, top4: 0.67, wins: 1, ratingDelta: 52, ratingKnown: 3 },
     sessionRecent: [{ place: 1, heroName: 'Jim Raynor', delta: 78, start: new Date().toISOString() }, { place: 4, heroName: 'Artanis', delta: 3, start: new Date().toISOString() }, { place: 6, heroName: 'Sneed', delta: -29, start: new Date().toISOString() }], inGame: false };
+  const peek = { place: 3, heroName: 'Sneed', hp: 21, dead: false, seen: { turn: 8, turnsAgo: 2, tier: 5, result: 'won', damage: 6,
+    minions: [{ id: 'BG21_015', name: 'Dragon', atk: 14, hp: 12, kw: 'TD' }, { id: 'NO_SUCH_CARD', name: 'No art', atk: 3, hp: 5, kw: 'R' }] } };
   for (const lang of ['uk', 'en']) {
     const out = path.join(OUT, `panels-${lang}.png`).replace(/\\/g, '/');
     const q = `import QtQuick\nimport QtQuick.Window\nimport "${appUrl}" as O\nWindow {\n id: w; width: 760; height: 560; visible: true; color: "#2a2f36"\n`
       + ` Row { x: 20; y: 20; spacing: 20\n  Column { spacing: 20\n   O.PredictionPanel { lang: "${lang}"; online: true; st: ${JSON.stringify(st)} }\n`
-      + `   O.BuffsPanel { lang: "${lang}"; online: true; st: ${JSON.stringify(st)} } }\n`
+      + `   O.BuffsPanel { lang: "${lang}"; online: true; st: ${JSON.stringify(st)} }\n`
+      + `   O.PeekPanel { lang: "${lang}"; hover: ${JSON.stringify(peek)} } }\n`
       + `  O.StatsPanel { lang: "${lang}"; online: true; forceShow: true; view: "session"; st: ${JSON.stringify(stats)} } }\n`
       + ` Timer { interval: 1500; running: true; onTriggered: w.contentItem.grabToImage(function (r) { r.saveToFile("${out}"); Qt.quit() }) }\n}\n`;
     const f = path.join(OUT, `panels-${lang}.qml`); fs.writeFileSync(f, q);
@@ -141,6 +144,15 @@ function side(board) {
     const procs = execFileSync('tasklist', ['/FI', 'IMAGENAME eq qml.exe'], { encoding: 'utf8' });
     check('overlay process (qml.exe) running', /qml\.exe/i.test(procs));
   } catch {}
+  // leaderboard hover helper: wincap.ps1 {"cmd":"cursor"} against the overlay's window (no Hearthstone on the runner)
+  try {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'native', 'wincap.ps1')],
+      { input: JSON.stringify({ cmd: 'cursor', process: 'qml' }) + '\n' + JSON.stringify({ cmd: 'cursor' }) + '\n', encoding: 'utf8', timeout: 60000 });
+    const rows = out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)).filter((r) => 'w' in r || r.error === 'no-window');
+    results.cursor = rows;
+    check('wincap cursor: position relative to a window', rows[0] && rows[0].ok && rows[0].w > 0 && Number.isInteger(rows[0].x), rows[0]);
+    check('wincap cursor: no Hearthstone -> no-window', rows[1] && !rows[1].ok && rows[1].error === 'no-window', rows[1]);
+  } catch (e) { check('wincap cursor', false, String(e.message)); }
   await get(8787, '/quit', 'POST');
   for (let t = 0; t < 20 && await get(8787, '/status'); t++) await sleep(500);
 

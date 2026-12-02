@@ -1,3 +1,17 @@
+## v0.4.0 — opponent boards, average places
+
+**English**
+- **Opponent board on hover**: point the mouse at an opponent's hero in the game's hero list (left) and BG Sim shows the board you met in your last combat against them — minions with attack / health and keywords, their tavern tier, how many turns ago and how the fight went. On/off: Settings → Panels → «Opponent board».
+- **Hero pick**: the average place you (or all players, with community statistics) finished with each offered hero, above its portrait.
+- **Lobby types**: the column of the lobby's minion types now also shows the average place when you played each type.
+- To know where the mouse is, BG Sim reads only the pointer position (Windows: `GetCursorPos`; Linux: X11 `XQueryPointer`) — nothing is clicked or changed.
+
+**Українська**
+- **Стіл суперника при наведенні**: наведи мишку на героя суперника у списку героїв гри (зліва) — BG Sim покаже його стіл з вашого останнього бою: істоти з атакою / здоров'ям і ключовими словами, рівень таверни, скільки ходів тому і чим закінчився бій. Увімкнути/вимкнути: Налаштування → Панелі → «Стіл суперника».
+- **Вибір героя**: над кожним запропонованим героєм — середнє місце, з яким ти (або всі гравці, зі спільною статистикою) ним закінчував.
+- **Типи лобі**: стовпчик типів тепер показує й середнє місце, коли ти грав кожним типом.
+- Щоб знати, де мишка, BG Sim читає лише позицію курсора (Windows: `GetCursorPos`; Linux: X11 `XQueryPointer`) — нічого не натискає й не змінює.
+
 ## v0.3.0 — lobby types, statistics, community statistics
 
 **English**

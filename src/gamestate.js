@@ -9,6 +9,8 @@ const { GameTag } = require('@firestone-hs/reference-data');
 
 const PREFIX = 'GameState.DebugPrintPower() - ';
 const GAME_PREFIX = 'GameState.DebugPrintGame() - ';
+const CHOICES_PREFIX = 'GameState.DebugPrintEntityChoices() - ';
+const SEND_PREFIX = 'GameState.SendChoices() - ';
 
 const ENUM_VALUES = {
   ZONE: ['INVALID', 'PLAY', 'DECK', 'HAND', 'GRAVEYARD', 'REMOVEDFROMGAME', 'SETASIDE', 'SECRET', 'LETTUCE_ABILITY', 'COSMETIC'],
@@ -54,6 +56,7 @@ class GameState extends EventEmitter {
     this.combat = null; // { snapshotTaken, meta, heroStart: {id: hp} }
     this.combatIndex = 0;
     this.lastMyBoard = null; // card ids of my board at the last combat (the type I built)
+    this.heroChoosing = false; // the hero pick (ChoiceType=MULLIGAN) is open: heroOptions() lists the offered heroes
     this.seq = this.seq || 0;
   }
 
@@ -67,6 +70,13 @@ class GameState extends EventEmitter {
       return;
     }
     let i = raw.indexOf(GAME_PREFIX);
+    if (i < 0 && raw.includes('Choices() - id=')) {
+      // hero pick: opens with my MULLIGAN choice, closes when I send it
+      let m = raw.indexOf(CHOICES_PREFIX) >= 0 && /- id=\d+ Player=(.+?) TaskList=\S* ChoiceType=MULLIGAN/.exec(raw);
+      if (m && this.isBattlegrounds && (!this.myName || m[1] === this.myName)) { this.heroChoosing = true; this.emit('hero-choice'); }
+      if (raw.indexOf(SEND_PREFIX) >= 0 && / ChoiceType=MULLIGAN/.test(raw)) this.heroChoosing = false;
+      return;
+    }
     if (i >= 0) return this.gameLine(raw.slice(i + GAME_PREFIX.length));
     i = raw.indexOf(PREFIX);
     if (i < 0) return;
@@ -240,6 +250,16 @@ class GameState extends EventEmitter {
   }
 
   // card ids of the minions the Tavern offered so far (created outside combat, not mine): they reveal the lobby's types
+  // heroes offered in the hero pick, left to right as on screen (rerolled ones are replaced in the same slot)
+  heroOptions() {
+    if (!this.heroChoosing || this.gameOver) return null;
+    const out = [];
+    for (const e of this.entities.values())
+      if (e.cardId && e.get('CARDTYPE') === 'HERO' && e.get('ZONE') === 'HAND' && e.get('CONTROLLER') === this.myPlayerId)
+        out.push({ cardId: e.cardId, pos: e.get('ZONE_POSITION') || 0 });
+    return out.sort((a, b) => a.pos - b.pos);
+  }
+
   lobbyMinions() {
     const out = [];
     for (const e of this.entities.values())
@@ -260,6 +280,22 @@ class GameState extends EventEmitter {
     let n = 0;
     for (const e of alive.values()) if (this.heroHp(e) > 0) n++;
     return n || undefined;
+  }
+
+  // the game's hero leaderboard: one row per player (latest leaderboard hero per PLAYER_ID), place 1 = top.
+  // Opponents' heroes sit in SETASIDE; PLAYER_ID links them to the opponent heroes of combats (meta.oppPlayerId).
+  leaderboard() {
+    const by = new Map();
+    for (const e of this.entities.values()) {
+      if (e.get('CARDTYPE') !== 'HERO' || !e.get('PLAYER_LEADERBOARD_PLACE')) continue;
+      const pid = e.get('PLAYER_ID');
+      if (!pid) continue;
+      const prev = by.get(pid);
+      if (!prev || (e.touched || 0) > (prev.touched || 0)) by.set(pid, e);
+    }
+    const myPid = this.heroOf(true)?.get('PLAYER_ID');
+    return [...by.entries()].map(([pid, e]) => ({ playerId: pid, cardId: e.cardId, place: e.get('PLAYER_LEADERBOARD_PLACE'),
+      hp: this.heroHp(e), isMe: pid === myPid || e.get('CONTROLLER') === this.myPlayerId })).sort((a, b) => a.place - b.place);
   }
 
   // ---- combat -------------------------------------------------------------
@@ -331,6 +367,7 @@ class GameState extends EventEmitter {
       turn: Math.ceil(turn / 2),
       myHero: myHero.cardId,
       oppHero: oppHero.cardId,
+      oppPlayerId: oppHero.get('PLAYER_ID') || null, // = the opponent's hero in the leaderboard (ghosts: the dead player's)
       myHp: c.myHpStart,
       oppHp: c.oppHpStart,
     };
