@@ -1,3 +1,19 @@
+## v0.2.2 — in-app updates, prediction bar above the opponent
+
+**English**
+- **Update button**: BG Sim checks GitHub for a new release and installs it from Settings → App (or the tray menu). The download is verified (SHA-256) and BG Sim restarts by itself. From this version on, future updates need just one click.
+- New compact **prediction bar** at the top centre, above the opponent's portrait: win · tie · loss, average damage both ways, lethal odds. The big panel is still available (Settings → Panels → Prediction style).
+- After a combat the prediction stays and shows the actual result, how likely it was, and dots for this game's earlier combats.
+- The Buffs panel sits in the bottom-right corner by default and shows only buffs that matter for your board (e.g. Blood Gems only with Quilboar).
+- **Fix:** the rating OCR could read an extra digit (471 → 4171).
+
+**Українська**
+- **Кнопка «Оновити»**: BG Sim сам перевіряє новий реліз на GitHub і встановлює його з Налаштування → Програма (або з меню в треї). Завантаження перевіряється (SHA-256), BG Sim перезапускається сам. Наступні оновлення — в один клік.
+- Нова компактна **смуга прогнозу** зверху по центру, над портретом суперника: перемога · нічия · поразка, середня шкода, шанс леталу. Велика панель лишилась (Налаштування → Панелі → Вигляд прогнозу).
+- Після бою прогноз не зникає: показує фактичний результат, яким був шанс, і крапки попередніх боїв цієї гри.
+- Панель бафів за замовчуванням у правому нижньому куті й показує лише бафи, що стосуються твоїх міньйонів (наприклад, самоцвіти — лише коли є свині).
+- **Виправлено:** OCR рейтингу міг прочитати зайву цифру (471 → 4171).
+
 ## v0.2.1 — new look, English UI, buff panel
 
 **English**

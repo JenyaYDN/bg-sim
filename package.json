@@ -1,6 +1,6 @@
 {
   "name": "bg-sim",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Hearthstone Battlegrounds combat predictor: reads the game log, simulates every combat, shows the odds in an overlay",
   "license": "GPL-3.0-or-later",
   "private": true,
