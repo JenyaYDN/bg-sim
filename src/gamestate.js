@@ -536,6 +536,10 @@ class GameState extends EventEmitter {
     for (const e of this.entities.values())
       if (e.cardId === 'Bacon_Free_Refresh_Player_Ench' && e.get('ZONE') === 'PLAY' && e.get('CONTROLLER') === ctrl)
         freeRefresh = Math.max(freeRefresh, e.get('BACON_FREE_REFRESH_COUNT') | 0);
+    // my minions on the board and in hand: the overlay hides buffs that concern none of them
+    const cards = [];
+    for (const e of this.entities.values())
+      if (e.cardId && e.get('CONTROLLER') === ctrl && e.get('CARDTYPE') === 'MINION' && ['PLAY', 'HAND'].includes(e.get('ZONE'))) cards.push(e.cardId);
     const n = (v) => v | 0;
     return {
       spell: [n(gi.TavernSpellAttackBuff), n(gi.TavernSpellHealthBuff)],
@@ -549,6 +553,7 @@ class GameState extends EventEmitter {
       eternalKnights: n(gi.EternalKnightsDeadThisGame),
       automatons: n(gi.AstralAutomatonsSummonedThisGame),
       freeRefresh,
+      cards,
     };
   }
 

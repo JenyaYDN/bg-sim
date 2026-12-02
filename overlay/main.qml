@@ -41,12 +41,16 @@ QtObject {
         if (c.status === Component.Ready) tray = c.createObject(app, { app: app })
         else console.warn("[bg-sim] no tray icon: " + c.errorString())
     }
-    property var settings: ({ showPrediction: true, showStats: true, showBuffs: true, language: "auto", statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
+    property var settings: ({ showPrediction: true, showStats: true, showBuffs: true, predStyle: "bar", language: "auto", statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
 
     // layout (logical px from the top-left screen corner; s = scale)
     property real predX: 20;  property real predY: 240; property real predS: 1
     property real statsX: scrW - 320; property real statsY: 90; property real statsS: 1
+    // compact prediction bar (predStyle "bar"): top centre above the opponent until moved
+    property real barX: 0; property real barY: 0; property real barS: 1; property bool barCustom: false
+    readonly property bool useBar: (settings.predStyle || "bar") === "bar"
     property real buffsX: 20; property real buffsY: 160; property real buffsS: 1
+    property bool buffsCustom: false   // false: the buffs strip sits in the bottom-right corner
 
     // keep a panel fully on screen (a layout saved on a bigger / unscaled screen may point outside this one)
     function cx(x, w) { return Math.max(0, Math.min(x, scrW - w)) }
@@ -55,16 +59,21 @@ QtObject {
     function defaults() {
         predX = 20; predY = 240; predS = 1
         statsX = scrW - 320; statsY = 90; statsS = 1
-        buffsX = 20; buffsY = 160; buffsS = 1
+        buffsX = 20; buffsY = 160; buffsS = 1; buffsCustom = false
+        barX = 0; barY = 0; barS = 1; barCustom = false
     }
     function layoutJson() {
-        return { pred: { x: predX, y: predY, s: predS }, stats: { x: statsX, y: statsY, s: statsS }, buffs: { x: buffsX, y: buffsY, s: buffsS } }
+        const l = { pred: { x: predX, y: predY, s: predS }, stats: { x: statsX, y: statsY, s: statsS } }
+        if (buffsCustom) l.buffs = { x: buffsX, y: buffsY, s: buffsS }
+        if (barCustom) l.bar = { x: barX, y: barY, s: barS }
+        return l
     }
     function applyLayout(l) {
         if (!l) return
         if (l.pred) { predX = l.pred.x; predY = l.pred.y; predS = l.pred.s || 1 }
         if (l.stats) { statsX = l.stats.x; statsY = l.stats.y; statsS = l.stats.s || 1 }
-        if (l.buffs) { buffsX = l.buffs.x; buffsY = l.buffs.y; buffsS = l.buffs.s || 1 }
+        if (l.buffs) { buffsX = l.buffs.x; buffsY = l.buffs.y; buffsS = l.buffs.s || 1; buffsCustom = true }
+        if (l.bar) { barX = l.bar.x; barY = l.bar.y; barS = l.bar.s || 1; barCustom = true }
     }
     function post(path, body) {
         var x = new XMLHttpRequest()
@@ -126,7 +135,7 @@ QtObject {
     // ---- overlay panels ----
     property PanelWindow predWin: PanelWindow {
         scopeName: "bg-sim-prediction"
-        visible: (app.settings.showPrediction && app.panelsAllowed) || app.edit
+        visible: !app.useBar && ((app.settings.showPrediction && app.panelsAllowed) || app.edit)
         px: app.cx(app.predX, width); py: app.cy(app.predY, height); s: app.predS
         PredictionPanel { k: app.predS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
     }
@@ -142,11 +151,22 @@ QtObject {
         }
     }
 
+    // compact prediction: one row in the dark band above the opponent's portrait
+    property PanelWindow barWin: PanelWindow {
+        scopeName: "bg-sim-prediction-bar"
+        visible: app.useBar && ((app.settings.showPrediction && app.panelsAllowed) || app.edit)
+        px: app.barCustom ? app.cx(app.barX, width) : Math.max(0, Math.round((app.scrW - width) / 2))
+        py: app.barCustom ? app.cy(app.barY, height) : Math.round(4 * app.scrH / 1080); s: app.barS
+        PredictionBar { k: app.barS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
+    }
+
     // player-wide buffs (Tavern spells, Blood Gems, free refreshes, ...): click-through, shown all game long
     property PanelWindow buffsWin: PanelWindow {
         scopeName: "bg-sim-buffs"
         visible: app.edit || (app.settings.showBuffs !== false && app.panelsAllowed && app.online && !!app.st && app.st.inGame && !!app.st.buffs)
-        px: app.cx(app.buffsX, width); py: app.cy(app.buffsY, height); s: app.buffsS
+        // until moved in the editor it sits in the bottom-right corner, above the game's settings button
+        px: app.buffsCustom ? app.cx(app.buffsX, width) : Math.max(0, app.scrW - width - 24)
+        py: app.buffsCustom ? app.cy(app.buffsY, height) : Math.max(0, app.scrH - height - Math.round(90 * app.scrH / 1080)); s: app.buffsS
         BuffsPanel { k: app.buffsS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
     }
 
@@ -160,7 +180,16 @@ QtObject {
             Keys.onEscapePressed: app.setEdit(false)
 
             EditFrame {
-                visible: app.settings.showPrediction
+                visible: app.settings.showPrediction && app.useBar
+                label: tx("Прогноз бою")
+                fx: app.barWin.px; fy: app.barWin.py; fs: app.barS
+                baseW: app.barWin.panel ? app.barWin.panel.width / app.barS : 420
+                baseH: app.barWin.panel ? app.barWin.panel.height / app.barS : 48
+                onMoved: (x, y) => { app.barX = x; app.barY = y; app.barCustom = true }
+                onScaled: (s) => { app.barS = s; if (!app.barCustom) { app.barX = app.barWin.px; app.barY = app.barWin.py; app.barCustom = true } }
+            }
+            EditFrame {
+                visible: app.settings.showPrediction && !app.useBar
                 label: tx("Прогноз бою")
                 fx: app.cx(app.predX, width); fy: app.cy(app.predY, height); fs: app.predS
                 baseW: app.predWin.panel ? app.predWin.panel.width / app.predS : 340
@@ -181,11 +210,11 @@ QtObject {
             EditFrame {
                 visible: app.settings.showBuffs !== false
                 label: tx("Бафи")
-                fx: app.cx(app.buffsX, width); fy: app.cy(app.buffsY, height); fs: app.buffsS
+                fx: app.buffsWin.px; fy: app.buffsWin.py; fs: app.buffsS
                 baseW: app.buffsWin.panel ? app.buffsWin.panel.width / app.buffsS : 300
                 baseH: app.buffsWin.panel ? app.buffsWin.panel.height / app.buffsS : 50
-                onMoved: (x, y) => { app.buffsX = x; app.buffsY = y }
-                onScaled: (s) => app.buffsS = s
+                onMoved: (x, y) => { app.buffsX = x; app.buffsY = y; app.buffsCustom = true }
+                onScaled: (s) => { app.buffsS = s; if (!app.buffsCustom) { app.buffsX = app.buffsWin.px; app.buffsY = app.buffsWin.py; app.buffsCustom = true } }
             }
 
             Rectangle {

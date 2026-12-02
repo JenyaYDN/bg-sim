@@ -38,6 +38,7 @@ const settings = {
   showStats: true,        // overlay panel with rating / history
   showBuffs: true,        // overlay strip with player-wide buffs (Tavern spells, Blood Gems, free refreshes, ...)
   language: 'auto',       // UI language: 'auto' (system locale) | 'uk' | 'en'
+  predStyle: 'bar',       // prediction: 'bar' (one row above the opponent) | 'panel' (the full panel)
   statsView: 'auto',      // rating panel shows: 'session' | 'last10' | 'auto' (alternate)
   panelsOnlyWhenHsActive: true, // hide the panels while another program is in front
   useNative: CFG.useNative, // C++ engine when it supports every card of the combat
@@ -222,7 +223,7 @@ async function main() {
   let gameNo = 0; // n-th game in the current log file (same numbering as tools/collect-boards.js)
   gs.on('game-start', (type) => {
     gameNo++;
-    state.inGame = true; state.combat = null; state.last = null; touch();
+    state.inGame = true; state.combat = null; state.last = null; state.recent = []; touch();
     if (live) {
       ratingBefore = null;
       readRating('game start').then((r) => { ratingBefore = r && type === 'GT_BATTLEGROUNDS' ? r.rating : null; });
@@ -306,6 +307,9 @@ async function main() {
     if (!c || !c.pendingActual || c.actual) return;
     c.actual = c.pendingActual;
     state.last = c;
+    // this game's combats so far (the overlay's "This game" strip): result, damage and the predicted odds
+    state.recent = [...(state.recent || []), { index: c.meta.index, turn: c.meta.turn, result: c.actual.result, damage: c.actual.damage | 0,
+      won: c.sim?.won ?? null, tied: c.sim?.tied ?? null, lost: c.sim?.lost ?? null }].slice(-10);
     touch();
   });
 
@@ -388,6 +392,23 @@ async function main() {
   let editSeq = 0; // bumped by POST /ui/edit (bind it to a hotkey) — the overlay toggles edit mode
   let showSeq = 0; // bumped by POST /ui/show (launcher started while running) — the control window comes back
 
+  // which buffs concern my current minions (board + hand): the overlay shows only those
+  const withRelevance = (b) => {
+    const races = new Set(); let beetle = false, lobster = false, knight = false;
+    for (const id of b.cards || []) {
+      const c = cards.getCard(id);
+      for (const r of c?.races || []) races.add(r);
+      const t = (c?.name || '') + ' ' + (c?.text || '');
+      if (/beetle/i.test(t)) beetle = true;
+      if (/lobster/i.test(t)) lobster = true;
+      if (/eternal knight/i.test(t) || /^BG25_008/.test(id)) knight = true;
+    }
+    const has = (r) => races.has(r) || races.has('ALL');
+    const { cards: _ids, ...rest } = b;
+    return { ...rest, relevant: { gem: has('QUILBOAR'), undead: has('UNDEAD'), elemental: has('ELEMENTAL'), pirate: has('PIRATE'),
+      mech: has('MECH'), beetle, lobster, knight: knight || has('UNDEAD') } };
+  };
+
   const json = (res, obj) => {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
     res.end(JSON.stringify(obj));
@@ -402,6 +423,7 @@ async function main() {
           for (const k of Object.keys(settings)) if (k in patch && typeof patch[k] === typeof settings[k]) settings[k] = patch[k];
           settings.threads = Math.max(1, Math.min(os.cpus().length, settings.threads | 0));
           if (!['auto', 'uk', 'en'].includes(settings.language)) settings.language = 'auto';
+          if (!['bar', 'panel'].includes(settings.predStyle)) settings.predStyle = 'bar';
           if (!RATING_SOURCES.includes(settings.ratingSource)) settings.ratingSource = RATING_SOURCES[0];
           history.source = settings.ratingSource;
           settings.maxSims = Math.max(1000, Math.min(10_000_000, settings.maxSims | 0));
@@ -456,7 +478,7 @@ async function main() {
     } else if (req.url.startsWith('/state')) {
       res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
       let buffs = null;
-      if (state.inGame) try { buffs = gs.myBuffs(); } catch (e) { buffs = null; }
+      if (state.inGame) try { buffs = gs.myBuffs(); if (buffs) buffs = withRelevance(buffs); } catch (e) { buffs = null; }
       res.end(JSON.stringify({ ...state, buffs }));
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.port, '127.0.0.1', () => console.log(`[bg-sim] http://127.0.0.1:${CFG.port}/state  threads=${CFG.threads} budget=${CFG.timeMs}ms`));

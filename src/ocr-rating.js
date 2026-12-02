@@ -131,17 +131,48 @@ class OcrRating {
     return { png, w: png.readUInt32BE(16), h: png.readUInt32BE(20) };
   }
 
-  async ocr(img, r, { digits, psm = 7 }) {
+  // the region cut out, grey, scaled to a fixed text size, dark text on white (optionally with a white margin)
+  async prep(img, r, border) {
     const k = img.h / REF_H;
     const w = Math.round(r.w * k), h = Math.round(r.h * k);
     const x = Math.round(img.w / 2 + r.cx * k - w / 2), y = Math.round(r.cy * k - h / 2);
-    const prep = await run(this.tools.im, ['png:-', '-crop', `${w}x${h}+${x}+${y}`, '+repage', '-colorspace', 'gray',
-      '-resize', `${Math.round(300 / k)}%`, '-level', '40%,90%', '-negate', 'png:-'], { input: img.png, encoding: null });
+    return run(this.tools.im, ['png:-', '-crop', `${w}x${h}+${x}+${y}`, '+repage', '-colorspace', 'gray',
+      '-resize', `${Math.round(300 / k)}%`, '-level', '40%,90%', '-negate', ...(border ? ['-bordercolor', 'white', '-border', '30'] : []), 'png:-'],
+    { input: img.png, encoding: null });
+  }
+
+  async ocr(img, r, { digits, psm = 7, border = false }) {
+    const prep = await this.prep(img, r, border);
     if (!prep) return null;
     const args = ['stdin', 'stdout', '--psm', String(psm), '-l', 'eng'];
     if (digits) args.push('-c', 'tessedit_char_whitelist=0123456789');
     const txt = await run('tesseract', args, { input: prep });
     return txt == null ? null : txt.trim();
+  }
+
+  // number of separate dark shapes (= digits) in a region; 0 when unknown
+  async glyphs(img, r) {
+    const prep = await this.prep(img, r, false);
+    if (!prep) return 0;
+    const out = await run(this.tools.im, ['png:-', '-threshold', '50%', '-define', 'connected-components:verbose=true',
+      '-define', 'connected-components:area-threshold=150', '-connected-components', '8', 'null:'], { input: prep });
+    if (!out) return 0;
+    return out.split('\n').slice(1).filter((l) => /gray\(0\)|srgb\(0,0,0\)|#000000/.test(l)).length;
+  }
+
+  // the rating: several tesseract modes, keep the reading whose length matches the digits counted in the image
+  // (tesseract read the lobby's "471" as "4171" in line mode; single-word mode drops digits of other numbers)
+  async readNumber(img) {
+    const n = await this.glyphs(img, BOX);
+    const tries = [{ psm: 7 }, { psm: 8, border: true }, { psm: 7, border: true }, { psm: 13, border: true }];
+    let first = null;
+    for (const t of tries) {
+      const txt = (await this.ocr(img, BOX, { digits: true, ...t })) || '';
+      if (!/^\d{1,5}$/.test(txt)) continue;
+      if (first === null) first = txt;
+      if (!n || txt.length === n) return txt;
+    }
+    return n ? null : first;   // digits counted but no reading agrees: better nothing than a wrong rating
   }
 
   // -> { rating, duos } or null (this.error says why)
@@ -150,8 +181,8 @@ class OcrRating {
     if (!(await this.check())) return null;
     const img = await this.capture();
     if (!img) return null;
-    const txt = await this.ocr(img, BOX, { digits: true });
-    if (!txt || !/^\d{1,5}$/.test(txt)) { this.error = 'not-readable'; return null; }
+    const txt = await this.readNumber(img);
+    if (!txt) { this.error = 'not-readable'; return null; }
     const title = (await this.ocr(img, TITLE, { digits: false })) || '';
     // the description is two lines: --psm 7 (one line) returns nothing for it
     const desc = (await this.ocr(img, DESC, { digits: false, psm: 6 })) || '';

@@ -47,12 +47,20 @@ Rectangle {
         { key: "tied", label: tx("Нічия"), col: cTie },
         { key: "lost", label: tx("Поразка"), col: cLoss }
     ]
+    // after the combat (the client finished animating it): the panel turns into "Last combat"
+    readonly property var act: c && c.actual ? c.actual : null
+    readonly property bool after: !!act
+    readonly property var recent: st && st.recent ? st.recent : []
+    readonly property string actKey: act ? ({ won: "won", lost: "lost", tie: "tied" })[act.result] : ""
+    readonly property color actTone: !act ? ink2 : act.result === "won" ? tWin : act.result === "lost" ? tLoss : ink2
+    readonly property color actFill: !act ? cTie : act.result === "won" ? cWin : act.result === "lost" ? cLoss : cTie
     readonly property string lead: !s ? "" : (s.won >= s.tied && s.won >= s.lost ? "won" : s.lost >= s.tied ? "lost" : "tied")
     // common scale for both damage plots
     readonly property real dmgMax: {
         if (!s) return 1
         let m = 1
         for (const d of [s.damageWon, s.damageLost]) if (d) m = Math.max(m, d.p90, d.avg)
+        if (act) m = Math.max(m, act.damage | 0)
         return m
     }
 
@@ -68,7 +76,8 @@ Rectangle {
             Text {
                 id: title
                 anchors.verticalCenter: parent.verticalCenter
-                text: c ? (tx("Бій ") + c.meta.index + tx("  ·  хід ") + c.meta.turn) : tx("Прогноз бою")
+                text: !c ? tx("Прогноз бою") : root.after ? (tx("Останній бій") + tx("  ·  хід ") + c.meta.turn)
+                                               : (tx("Бій ") + c.meta.index + tx("  ·  хід ") + c.meta.turn)
                 color: ink2; font.pixelSize: f(12); font.weight: Font.DemiBold; font.letterSpacing: f(0.5)
             }
             Rectangle {
@@ -85,6 +94,42 @@ Rectangle {
                 }
             }
         }
+
+        // ---- after the combat: the actual result, and how likely the prediction thought it was ----
+        Rectangle {
+            visible: root.after
+            width: parent.width; height: f(54); radius: f(10)
+            color: Qt.rgba(root.actFill.r, root.actFill.g, root.actFill.b, 0.16)
+            border.color: Qt.rgba(root.actFill.r, root.actFill.g, root.actFill.b, 0.45); border.width: Math.max(1, f(1))
+            Row {
+                x: f(12); anchors.verticalCenter: parent.verticalCenter; spacing: f(10)
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.act ? ({ won: "✓", lost: "✕", tie: "=" })[root.act.result] : ""
+                    color: root.actTone; font.pixelSize: f(24); font.bold: true
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text {
+                        text: root.act ? ({ won: tx("Перемога"), lost: tx("Поразка"), tie: tx("Нічия") })[root.act.result] : ""
+                        color: ink; font.pixelSize: f(18); font.bold: true
+                    }
+                    Text {
+                        text: !root.act ? "" : root.act.result === "won" ? tx("Шкода супернику") + ": " + root.act.damage
+                            : root.act.result === "lost" ? tx("Шкода тобі") + ": " + root.act.damage : tx("без шкоди")
+                        color: ink2; font.pixelSize: f(11)
+                    }
+                }
+            }
+            Column {
+                visible: !!s
+                anchors.right: parent.right; anchors.rightMargin: f(12); anchors.verticalCenter: parent.verticalCenter
+                Text { anchors.right: parent.right; text: tx("шанс був"); color: ink3; font.pixelSize: f(11) }
+                Text { anchors.right: parent.right; text: root.pct(s && root.actKey ? s[root.actKey] : null); color: ink; font.pixelSize: f(16); font.bold: true }
+            }
+        }
+
+        Text { visible: root.after && !!s; text: tx("Прогноз"); color: ink3; font.pixelSize: f(11); bottomPadding: -f(8) }
 
         // ---- outcome tiles ----
         Row {
@@ -103,8 +148,8 @@ Rectangle {
                     Text {
                         text: root.pct(s ? s[modelData.key] : null)
                         color: !s || parent.isLead ? ink : ink2
-                        font.pixelSize: f(parent.isLead ? 30 : 24); font.bold: true
-                        height: f(36); verticalAlignment: Text.AlignBottom
+                        font.pixelSize: root.after ? f(parent.isLead ? 20 : 17) : f(parent.isLead ? 30 : 24); font.bold: true
+                        height: root.after ? f(26) : f(36); verticalAlignment: Text.AlignBottom
                     }
                 }
             }
@@ -136,8 +181,8 @@ Rectangle {
             visible: !!s
             Repeater {
                 model: [
-                    { label: tx("Шкода тобі"), d: s ? s.damageLost : null, col: root.cLoss },
-                    { label: tx("Шкода супернику"), d: s ? s.damageWon : null, col: root.cWin }
+                    { label: tx("Шкода тобі"), d: s ? s.damageLost : null, col: root.cLoss, a: !root.act ? null : root.act.result === "lost" ? (root.act.damage | 0) : 0 },
+                    { label: tx("Шкода супернику"), d: s ? s.damageWon : null, col: root.cWin, a: !root.act ? null : root.act.result === "won" ? (root.act.damage | 0) : 0 }
                 ]
                 Item {
                     width: col.width; height: f(18)
@@ -162,12 +207,20 @@ Rectangle {
                             border.color: root.surface; border.width: f(2)
                             x: modelData.d ? Math.min(track.width - width, Math.max(0, modelData.d.avg * track.sx - width / 2)) : 0
                         }
+                        Rectangle {   // after the combat: the actual damage
+                            visible: modelData.a !== null && modelData.a !== undefined
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: f(3); height: f(16); radius: f(1); color: root.ink
+                            x: Math.min(track.width - width, Math.max(0, (modelData.a || 0) * track.sx - width / 2))
+                        }
                     }
                     Text {
                         id: dv
                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                         width: f(70); horizontalAlignment: Text.AlignRight; textFormat: Text.StyledText
-                        text: !modelData.d ? "<font color='" + ink3 + "'>—</font>"
+                        text: modelData.a !== null && modelData.a !== undefined
+                            ? "<b>" + modelData.a + "</b>" + (modelData.d ? "  <font color='" + ink3 + "'>~" + modelData.d.avg.toFixed(1) + "</font>" : "")
+                            : !modelData.d ? "<font color='" + ink3 + "'>—</font>"
                             : modelData.d.avg.toFixed(1) + (modelData.d.p10 !== modelData.d.p90 ? "  <font color='" + ink3 + "'>" + modelData.d.p10 + "–" + modelData.d.p90 + "</font>" : "")
                         color: ink; font.pixelSize: f(12); font.features: { "tnum": 1 }
                     }
@@ -182,12 +235,12 @@ Rectangle {
             width: parent.width; spacing: f(6)
             visible: implicitHeight > 0
             Chip {   // lethal for you: the most important warning
-                visible: !!s && s.lostLethal > 0
+                visible: !root.after && !!s && s.lostLethal > 0
                 icon: "☠"; text: tx("Летал тобі ") + root.pct(s ? s.lostLethal : 0)
                 tone: root.tLoss
             }
             Chip {
-                visible: !!s && s.wonLethal > 0
+                visible: !root.after && !!s && s.wonLethal > 0
                 icon: "⚔"; text: tx("Летал супернику ") + root.pct(s ? s.wonLethal : 0)
                 tone: root.tGold
             }
@@ -197,7 +250,7 @@ Rectangle {
                 text: c ? tx("Не враховано: ") + (c.nativeBlockers || []).join(", ") + (c.nativeBlockedCount > 3 ? " +" + (c.nativeBlockedCount - 3) : "") : ""
             }
             Chip {
-                visible: !!c && !!c.actual
+                visible: false   // the result banner shows it now
                 icon: c && c.actual ? ({ won: "✓", lost: "✕", tie: "=" })[c.actual.result] : ""
                 tone: c && c.actual ? ({ won: root.tWin, lost: root.tLoss, tie: root.ink2 })[c.actual.result] : root.ink2
                 text: c && c.actual ? (tx("Факт: ") + ({ won: tx("перемога"), lost: tx("поразка"), tie: tx("нічия") })[c.actual.result] + (c.actual.damage ? " · " + c.actual.damage : "")) : ""
@@ -205,6 +258,30 @@ Rectangle {
             Chip {
                 visible: !!s && !!s.errors && s.errors.length > 0
                 icon: "⚠"; text: tx("Помилка симулятора"); tone: root.tGold
+            }
+        }
+
+        // ---- this game's combats: result + damage for each (oldest first) ----
+        Column {
+            width: parent.width; spacing: f(6)
+            visible: root.recent.length > 0
+            Rectangle { width: parent.width; height: 1; color: hairline }
+            Text { text: tx("Ця гра"); color: ink3; font.pixelSize: f(11) }
+            Flow {
+                width: parent.width; spacing: f(4)
+                Repeater {
+                    model: root.recent
+                    Rectangle {
+                        readonly property color tone: modelData.result === "won" ? root.cWin : modelData.result === "lost" ? root.cLoss : root.cTie
+                        height: f(22); width: rt.implicitWidth + f(12); radius: f(6)
+                        color: Qt.rgba(tone.r, tone.g, tone.b, 0.2)
+                        Text {
+                            id: rt; anchors.centerIn: parent; font.pixelSize: f(11); font.bold: true
+                            color: modelData.result === "won" ? root.tWin : modelData.result === "lost" ? root.tLoss : root.ink2
+                            text: (modelData.result === "won" ? "✓" : modelData.result === "lost" ? "✕" : "=") + (modelData.damage ? " " + modelData.damage : "")
+                        }
+                    }
+                }
             }
         }
     }

@@ -199,6 +199,13 @@ ApplicationWindow {
                             checked: app.settings.showPrediction
                             onToggled: (v) => app.setSetting("showPrediction", v)
                         }
+                        ChoiceRow {
+                            text: tx("Вигляд прогнозу")
+                            enabled: app.settings.showPrediction
+                            model: [ { t: tx("Смуга над суперником"), v: "bar" }, { t: tx("Панель"), v: "panel" } ]
+                            value: app.settings.predStyle || "bar"
+                            onActivated: (v) => app.setSetting("predStyle", v)
+                        }
                         SwitchRow {
                             text: tx("Бафи"); hint: tx("заклинання, самоцвіти, безкоштовні реролли й інше")
                             checked: app.settings.showBuffs !== false

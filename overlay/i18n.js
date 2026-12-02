@@ -25,6 +25,15 @@ var EN = {
     "поразка": "loss",
     "нічия": "tie",
     "Помилка симулятора": "Simulator error",
+    "Останній бій": "Last combat",
+    "шкода тобі / супернику": "damage to you / enemy",
+    "Вигляд прогнозу": "Prediction style",
+    "Смуга над суперником": "Bar above the opponent",
+    "Панель": "Panel",
+    "шанс був": "chance was",
+    "Прогноз": "Prediction",
+    "без шкоди": "no damage",
+    "Ця гра": "This game",
 
     // stats panel
     "Сесія": "Session",

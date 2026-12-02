@@ -90,35 +90,24 @@ function download(asset, file) {
   });
 }
 
-const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";            // PowerShell single-quoted literal
 const sh = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";        // POSIX single-quoted literal
 
-// Windows: wait for the daemon, stop whatever still runs from the app folder (overlay, OCR helper), copy, relaunch
+// Windows: src/update-helper.js on a copy of node.exe in a temp folder (the app's own node.exe must be replaceable);
+// its output and an early exit land in the update log, so a failure is never silent
 function windowsHelper(file, log) {
-  const ps = [
-    "$ErrorActionPreference = 'Stop'",
-    `$app = ${q(APP)}; $zip = ${q(file)}; $log = ${q(log)}`,
-    'try {',
-    `  for ($i = 0; $i -lt 60 -and (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }`,
-    "  Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($app, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue",
-    '  Start-Sleep -Milliseconds 800',
-    "  Add-Content -LiteralPath $log ((Get-Date -Format s) + ' helper: BG Sim stopped, extracting')",
-    "  $tmp = Join-Path $env:TEMP ('bgsim-update-' + [guid]::NewGuid())",
-    // .NET's ZipFile is fast; Expand-Archive (PowerShell 5.1) takes minutes for node_modules' thousands of files
-    "  try { Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp) }",
-    '  catch { Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force }',
-    "  Add-Content -LiteralPath $log ((Get-Date -Format s) + ' helper: copying')",
-    '  $src = (Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1).FullName',
-    '  robocopy $src $app /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null',
-    "  if ($LASTEXITCODE -ge 8) { throw ('robocopy exit ' + $LASTEXITCODE) }",
-    '  Remove-Item -LiteralPath $tmp -Recurse -Force; Remove-Item -LiteralPath $zip -Force',
-    "  Add-Content -LiteralPath $log ((Get-Date -Format s) + ' update installed')",
-    "} catch { Add-Content -LiteralPath $log ((Get-Date -Format s) + ' update failed: ' + ($_ | Out-String)) }",
-    "Start-Process -FilePath (Join-Path $app 'runtime\\node.exe') -ArgumentList ('\"' + (Join-Path $app 'src\\launcher.js') + '\"') -WorkingDirectory $app",
-  ].join('\n');
-  const enc = Buffer.from(ps, 'utf16le').toString('base64');
-  spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', enc],
-    { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bgsim-updater-'));
+  const node = path.join(dir, 'node.exe');
+  const script = path.join(dir, 'update-helper.js');
+  fs.copyFileSync(process.execPath, node);
+  fs.copyFileSync(path.join(__dirname, 'update-helper.js'), script);
+  const out = fs.openSync(log, 'a');
+  const child = spawn(node, [script, APP, file, log, String(process.pid)],
+    { cwd: dir, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  fs.closeSync(out);
+  fs.appendFileSync(log, `${new Date().toISOString()} helper spawned (pid ${child.pid})\n`);
+  child.on('error', (e) => { try { fs.appendFileSync(log, `${new Date().toISOString()} helper error: ${e.message}\n`); } catch {} });
+  child.on('exit', (code, sig) => { try { fs.appendFileSync(log, `${new Date().toISOString()} helper exited early: ${code ?? sig}\n`); } catch {} });
+  child.unref();
 }
 
 // Linux: wait for the daemon AND run.sh (bash must not read a run.sh that is being replaced), copy, relaunch
