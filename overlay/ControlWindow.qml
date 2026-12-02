@@ -1,7 +1,8 @@
 // BG Sim control window: a normal desktop window (not an overlay) with status, settings and quit,
-// split into tabs (Стан · Панелі · Симуляція · Програма) so it stays small.
+// split into tabs (Стан · Панелі · Симуляція · Статистика · Програма) so it stays small.
 import QtQuick
 import "i18n.js" as I
+import "tribes.js" as Tr
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
@@ -10,9 +11,9 @@ ApplicationWindow {
     id: w
     required property var app
     title: "BG Sim" + (app.versionText ? " " + app.versionText : "")
-    width: 440
+    width: 520
     height: Math.min(Screen.desktopAvailableHeight - 80, layout.implicitHeight + 24)  // scrolls if the screen is small
-    minimumWidth: 400
+    minimumWidth: 480
     visible: true
 
     // Windows: no system title bar — our own header is the title bar (drag to move, minimize / hide buttons).
@@ -40,6 +41,8 @@ ApplicationWindow {
     property var status: null
     property alias tabIndex: tabs.currentIndex
     property bool quitAsk: false
+    property string statsCut: "heroes"   // statistics tab: "heroes" | "lobby" | "mine"
+    property string statsWho: "me"       // statistics tab: "me" (this computer) | "all" (all players, from the server)
 
     // closing the window only hides it; the launcher brings it back, «Закрити програму» stops everything
     onClosing: (close) => { close.accepted = false; w.hide() }
@@ -127,6 +130,7 @@ ApplicationWindow {
                 TabButton { text: tx("Стан") }
                 TabButton { text: tx("Панелі") }
                 TabButton { text: tx("Симуляція") }
+                TabButton { text: tx("Статистика") }
                 TabButton { text: tx("Програма") + (app.update && app.update.available ? "  •" : "") }
             }
 
@@ -212,6 +216,11 @@ ApplicationWindow {
                             onToggled: (v) => app.setSetting("showBuffs", v)
                         }
                         SwitchRow {
+                            text: tx("Типи лобі"); hint: tx("які типи міньйонів є в цій грі")
+                            checked: app.settings.showTribes !== false
+                            onToggled: (v) => app.setSetting("showTribes", v)
+                        }
+                        SwitchRow {
                             text: tx("Рейтинг та історія ігор"); hint: tx("між боями, коли прогноз схований")
                             checked: app.settings.showStats
                             onToggled: (v) => app.setSetting("showStats", v)
@@ -275,6 +284,86 @@ ApplicationWindow {
                             from: 1; to: w.status ? w.status.cpus : 12
                             value: app.settings.threads
                             onModified: (v) => app.setSetting("threads", v)
+                        }
+                    }
+                }
+
+                // ---------------- Статистика ----------------
+                Card {
+                    ColumnLayout {
+                        id: statsTab
+                        width: parent.width
+                        spacing: 8
+                        readonly property var bd: !app.stats ? null : w.statsWho === "all" ? app.stats.community : app.stats.breakdown
+                        readonly property var rows: !bd || !bd.games ? [] : ((w.statsCut === "lobby" ? bd.lobby : w.statsCut === "mine" ? bd.mine : bd.heroes) || []).slice(0, 12)
+                        SwitchRow {
+                            text: tx("Ділитися анонімною статистикою")
+                            hint: tx("без нікнеймів: герой, місце, типи, бої")
+                            checked: app.settings.shareStats === true
+                            onToggled: (v) => app.setSetting("shareStats", v)
+                        }
+                        Label {
+                            visible: app.settings.shareStats === true && !!app.stats && !!app.stats.share && app.stats.share.queued > 0
+                            color: w.ink3; font.pixelSize: 11
+                            text: tx("чекають відправки: ") + (app.stats && app.stats.share ? app.stats.share.queued : 0)
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: "#14ffffff" }
+                        ChoiceRow {
+                            text: tx("Чия статистика")
+                            model: [ { t: tx("моя"), v: "me" }, { t: tx("усіх гравців"), v: "all" } ]
+                            value: w.statsWho
+                            onActivated: (v) => w.statsWho = v
+                        }
+                        ChoiceRow {
+                            text: tx("Середнє місце")
+                            model: [ { t: tx("за героями"), v: "heroes" }, { t: tx("за типами лобі"), v: "lobby" }, { t: tx("за моїм типом"), v: "mine" } ]
+                            value: w.statsCut
+                            onActivated: (v) => w.statsCut = v
+                        }
+                        Label {
+                            Layout.fillWidth: true; wrapMode: Text.Wrap; color: w.ink3; font.pixelSize: 11
+                            text: !statsTab.bd ? tx("немає даних")
+                                : w.statsWho === "all" ? tx("Ігор: ") + statsTab.bd.games + tx(" · гравців: ") + (statsTab.bd.installs || 0)
+                                  + (statsTab.bd.at ? tx(" · оновлено ") + w.since(statsTab.bd.at) : "")
+                                : w.statsCut === "heroes"
+                                ? tx("Соло-ігор: ") + statsTab.bd.games
+                                : tx("Ігор із відомими типами: ") + statsTab.bd.withTribes + tx(" з ") + statsTab.bd.games
+                                  + (w.statsCut === "lobby" ? tx(" · гра рахується для кожного з 5 типів лобі") : tx(" · мій тип — 3+ міньйони в останньому бою"))
+                        }
+                        // header + rows: name · games · average place · top 4 · wins
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 5; columnSpacing: 10; rowSpacing: 5
+                            Label { text: w.statsCut === "heroes" ? tx("Герой") : tx("Тип"); color: w.ink3; font.pixelSize: 11; Layout.fillWidth: true }
+                            Label { text: tx("ігор"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                            Label { text: tx("сер. місце"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                            Label { text: tx("топ-4"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                            Label { text: tx("1-ші"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                            Repeater {
+                                model: statsTab.rows.length * 5
+                                Label {
+                                    readonly property var r: statsTab.rows[Math.floor(index / 5)]
+                                    readonly property int col: index % 5
+                                    readonly property bool tribe: w.statsCut !== "heroes"
+                                    Layout.fillWidth: col === 0
+                                    Layout.alignment: col === 0 ? Qt.AlignLeft : Qt.AlignRight
+                                    elide: Text.ElideRight
+                                    font.pixelSize: 13
+                                    font.bold: col === 2
+                                    color: col === 2 ? (r.avgPlace <= 4 ? "#53c556" : r.avgPlace > 5 ? "#f07172" : "#eef1f5")
+                                         : col === 0 && tribe ? Tr.color(r.key) : col === 0 ? "#eef1f5" : w.ink2
+                                    text: col === 0 ? (tribe ? "● " + Tr.name(app.lang, r.key) : r.name)
+                                        : col === 1 ? r.games
+                                        : col === 2 ? r.avgPlace.toFixed(1)
+                                        : col === 3 ? Math.round(r.top4 * 100) + "%"
+                                        : r.wins
+                                }
+                            }
+                        }
+                        Label {
+                            visible: statsTab.rows.length === 0
+                            Layout.fillWidth: true; color: w.ink3; font.pixelSize: 12; wrapMode: Text.Wrap
+                            text: tx("Ще немає ігор для цього розрізу — дані з'являться після наступних ігор.")
                         }
                     }
                 }

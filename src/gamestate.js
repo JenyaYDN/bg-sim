@@ -53,6 +53,7 @@ class GameState extends EventEmitter {
     this.inCombat = false;
     this.combat = null; // { snapshotTaken, meta, heroStart: {id: hp} }
     this.combatIndex = 0;
+    this.lastMyBoard = null; // card ids of my board at the last combat (the type I built)
     this.seq = this.seq || 0;
   }
 
@@ -94,7 +95,10 @@ class GameState extends EventEmitter {
       if (!m) return;
       const id = +m[1];
       let e = this.entities.get(id);
-      if (!e) { e = new Entity(id, m[2]); this.entities.set(id, e); } else if (m[2]) e.cardId = m[2];
+      if (!e) {
+        e = new Entity(id, m[2]); this.entities.set(id, e);
+        e.recruit = !this.inCombat;  // created outside combat: Tavern offers (lobbyMinions), my hand / board
+      } else if (m[2]) e.cardId = m[2];
       this.current = e;
       return;
     }
@@ -230,7 +234,17 @@ class GameState extends EventEmitter {
       duos: this.players.size > 2 || !!g?.get('BACON_DUOS'),
       start: this.gameStartTs,
       end: this.ts,
+      lobbyMinions: this.lobbyMinions(),
+      myBoard: this.lastMyBoard,
     };
+  }
+
+  // card ids of the minions the Tavern offered so far (created outside combat, not mine): they reveal the lobby's types
+  lobbyMinions() {
+    const out = [];
+    for (const e of this.entities.values())
+      if (e.recruit && e.cardId && e.get('CARDTYPE') === 'MINION' && e.get('CONTROLLER') !== this.myPlayerId) out.push(e.cardId);
+    return out;
   }
 
   // players still alive: one leaderboard hero per PLAYER_ID; dead ones have no health left
@@ -299,6 +313,7 @@ class GameState extends EventEmitter {
     const oppCtrl = oppHero.get('CONTROLLER');
     const playerBoard = this.buildBoard(myHero, myCtrl, true);
     const opponentBoard = this.buildBoard(oppHero, oppCtrl, false);
+    this.lastMyBoard = playerBoard.board.map((m) => m.cardId);
     const battleInfo = {
       playerBoard,
       opponentBoard,

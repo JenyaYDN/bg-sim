@@ -1,0 +1,6 @@
+{
+  "name": "bgsim",
+  "private": true,
+  "description": "BG Sim community statistics: Cloudflare Worker + D1 (free plan only)",
+  "scripts": { "deploy": "wrangler deploy" }
+}

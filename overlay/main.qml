@@ -41,7 +41,7 @@ QtObject {
         if (c.status === Component.Ready) tray = c.createObject(app, { app: app })
         else console.warn("[bg-sim] no tray icon: " + c.errorString())
     }
-    property var settings: ({ showPrediction: true, showStats: true, showBuffs: true, predStyle: "bar", language: "auto", statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
+    property var settings: ({ showPrediction: true, showStats: true, showBuffs: true, showTribes: true, predStyle: "bar", language: "auto", statsView: "auto", useNative: true, threads: 6, maxSims: 200000, ratingSource: "ocr" })
 
     // layout (logical px from the top-left screen corner; s = scale)
     property real predX: 20;  property real predY: 240; property real predS: 1
@@ -51,6 +51,10 @@ QtObject {
     readonly property bool useBar: (settings.predStyle || "bar") === "bar"
     property real buffsX: 20; property real buffsY: 160; property real buffsS: 1
     property bool buffsCustom: false   // false: the buffs strip sits in the bottom-right corner
+    property real tribesX: 16; property real tribesY: 150; property real tribesS: 1
+    property bool tribesCustom: false  // false: left of the game's hero leaderboard, level with its top
+    // the game draws a centred 16:9 board: its left edge on wider screens
+    readonly property real boardLeft: Math.max(0, (scrW - scrH * 16 / 9) / 2)
 
     // keep a panel fully on screen (a layout saved on a bigger / unscaled screen may point outside this one)
     function cx(x, w) { return Math.max(0, Math.min(x, scrW - w)) }
@@ -60,10 +64,12 @@ QtObject {
         predX = 20; predY = 240; predS = 1
         statsX = scrW - 320; statsY = 90; statsS = 1
         buffsX = 20; buffsY = 160; buffsS = 1; buffsCustom = false
+        tribesX = 16; tribesY = 150; tribesS = 1; tribesCustom = false
         barX = 0; barY = 0; barS = 1; barCustom = false
     }
     function layoutJson() {
         const l = { pred: { x: predX, y: predY, s: predS }, stats: { x: statsX, y: statsY, s: statsS } }
+        if (tribesCustom) l.tribes = { x: tribesX, y: tribesY, s: tribesS }
         if (buffsCustom) l.buffs = { x: buffsX, y: buffsY, s: buffsS }
         if (barCustom) l.bar = { x: barX, y: barY, s: barS }
         return l
@@ -74,6 +80,7 @@ QtObject {
         if (l.stats) { statsX = l.stats.x; statsY = l.stats.y; statsS = l.stats.s || 1 }
         if (l.buffs) { buffsX = l.buffs.x; buffsY = l.buffs.y; buffsS = l.buffs.s || 1; buffsCustom = true }
         if (l.bar) { barX = l.bar.x; barY = l.bar.y; barS = l.bar.s || 1; barCustom = true }
+        if (l.tribes) { tribesX = l.tribes.x; tribesY = l.tribes.y; tribesS = l.tribes.s || 1; tribesCustom = true }
     }
     function post(path, body) {
         var x = new XMLHttpRequest()
@@ -170,6 +177,16 @@ QtObject {
         BuffsPanel { k: app.buffsS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
     }
 
+    // the lobby's minion types: click-through, shown all game long
+    property PanelWindow tribesWin: PanelWindow {
+        scopeName: "bg-sim-tribes"
+        visible: app.edit || (app.settings.showTribes !== false && app.panelsAllowed && app.online && !!app.st && app.st.inGame && !!app.st.tribes)
+        // default: in the dark strip left of the leaderboard (it starts ~230 px from the board's edge at 1080 p), level with its top
+        px: app.tribesCustom ? app.cx(app.tribesX, width) : Math.round(app.boardLeft + 14 * app.scrH / 1080)
+        py: app.tribesCustom ? app.cy(app.tribesY, height) : Math.round(140 * app.scrH / 1080); s: app.tribesS
+        TribesPanel { k: app.tribesS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit }
+    }
+
     // ---- layout editor: full-screen, takes input only while editing ----
     property Window editWin: EditorWindow {
         visible: app.edit
@@ -217,6 +234,16 @@ QtObject {
                 onScaled: (s) => { app.buffsS = s; if (!app.buffsCustom) { app.buffsX = app.buffsWin.px; app.buffsY = app.buffsWin.py; app.buffsCustom = true } }
             }
 
+            EditFrame {
+                visible: app.settings.showTribes !== false
+                label: tx("Типи лобі")
+                fx: app.tribesWin.px; fy: app.tribesWin.py; fs: app.tribesS
+                baseW: app.tribesWin.panel ? app.tribesWin.panel.width / app.tribesS : 130
+                baseH: app.tribesWin.panel ? app.tribesWin.panel.height / app.tribesS : 180
+                onMoved: (x, y) => { app.tribesX = x; app.tribesY = y; app.tribesCustom = true }
+                onScaled: (s) => { app.tribesS = s; if (!app.tribesCustom) { app.tribesX = app.tribesWin.px; app.tribesY = app.tribesWin.py; app.tribesCustom = true } }
+            }
+
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 24
@@ -230,6 +257,28 @@ QtObject {
                     PanelButton { text: tx("Готово"); primary: true; onClicked: app.setEdit(false) }
                 }
             }
+        }
+    }
+
+    // ---- first start after installing / updating: ask once whether to share anonymous statistics ----
+    // shown only once the daemon's settings are loaded (shareAsked === false there, not the QML defaults)
+    property bool consentDone: false
+    property var consent: null
+    property Timer consentCheck: Timer {
+        interval: 1500; running: app.layoutLoaded && !app.consentDone; repeat: true
+        onTriggered: {
+            if (app.settings.shareAsked !== false) { app.consentDone = true; return }
+            if (app.consent) return
+            const c = Qt.createComponent("ConsentWindow.qml")
+            if (c.status !== Component.Ready) { console.warn("[bg-sim] consent window: " + c.errorString()); app.consentDone = true; return }
+            app.consent = c.createObject(app, { app: app })
+            app.consent.answered.connect(function (yes) {
+                if (yes) app.setSetting("shareStats", true)
+                app.setSetting("shareAsked", true)
+                app.consentDone = true
+                const w = app.consent; app.consent = null; w.hide(); w.destroy()
+            })
+            app.consent.show(); app.consent.raise(); app.consent.requestActivate()
         }
     }
 

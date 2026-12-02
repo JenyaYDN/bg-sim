@@ -14,6 +14,8 @@ const { DATA } = require('./paths');
 const { VERSION_TEXT } = require('./version');
 const updater = require('./updater');
 const native = require('./native/engine');
+const { lobbyTribes, LOBBY_SIZE } = require('./tribes');
+const share = require('./share');
 
 
 const { execFile } = require('child_process');
@@ -38,6 +40,9 @@ const settings = {
   showPrediction: true,   // overlay panel with the combat prediction
   showStats: true,        // overlay panel with rating / history
   showBuffs: true,        // overlay strip with player-wide buffs (Tavern spells, Blood Gems, free refreshes, ...)
+  showTribes: true,       // overlay strip with the lobby's minion types
+  shareStats: false,      // send anonymous game + combat records to the community statistics (opt-in, src/share.js)
+  shareAsked: false,      // the first-start question about sharing was answered (overlay/ConsentWindow.qml)
   language: 'auto',       // UI language: 'auto' (system locale) | 'uk' | 'en'
   predStyle: 'bar',       // prediction: 'bar' (one row above the opponent) | 'panel' (the full panel)
   statsView: 'auto',      // rating panel shows: 'session' | 'last10' | 'auto' (alternate)
@@ -132,6 +137,7 @@ async function main() {
   // ---- history + rating ----
   const history = new History();
   history.source = settings.ratingSource;
+  history.cards = cards;
   const added = history.backfill(path.join(CFG.hsDir, 'Logs'), latestLogDir());
   console.log(`[bg-sim] history: ${history.games.length} games (${added} new from old logs)`);
   // Windows: our icon on the overlay's windows (taskbar / Alt+Tab) instead of Qt's, via the wincap helper (WM_SETICON).
@@ -221,8 +227,10 @@ async function main() {
   let ratingBefore = null;
 
   let gameNo = 0; // n-th game in the current log file (same numbering as tools/collect-boards.js)
+  let gameCombats = []; // this game's recorded combats, for the community statistics
   gs.on('game-start', (type) => {
     gameNo++;
+    gameCombats = [];
     state.inGame = true; state.combat = null; state.last = null; state.recent = []; touch();
     if (live) {
       ratingBefore = null;
@@ -234,6 +242,14 @@ async function main() {
     const g = history.addFromSummary(dir, summary, gs.gameType, live ? { ratingBefore } : {});
     if (!g || !live) return;
     console.log(`[bg-sim] game over: ${heroName(g.hero)} place ${g.place}`);
+    if (settings.shareStats) {
+      // the last combat's simulation may still be running: send once it is recorded (or without it)
+      const list = gameCombats;
+      setTimeout(() => {
+        try { share.enqueue(share.buildRecord(g, list)); } catch (e) { console.error('[bg-sim] share:', e.message); }
+        share.flush(shareLog);
+      }, 20000);
+    }
     if (g.ratingBefore == null && history.rating) { g.ratingBefore = history.rating.rating; history.update(g); }
     // the server updates the rating some time after the game: re-read every 20 s for up to 10 min until it changes
     let tries = 0;
@@ -273,6 +289,7 @@ async function main() {
     console.log(`[bg-sim] combat #${meta.index} turn ${meta.turn}: ${c.me.minions.length} vs ${c.opp.minions.length} minions`);
     const blk = !settings.useNative ? ['вимкнено'] : !native.available() ? ['немає bgsim'] : native.blockers(battleInfo, cards);
     c.nativeBlockers = blk.slice(0, 3).map((id) => cards.getCard(id)?.name || id);
+    c.blockerIds = blk.map((id) => String(id).replace(/^(spell-reactor|hand-add):/, ''));
     c.nativeBlockedCount = blk.length;
     const fmt = (s) => `W ${s.won.toFixed(1)}%  T ${s.tied.toFixed(1)}%  L ${s.lost.toFixed(1)}%`;
     const finish = () => { c.done = true; if (state.combat === c) state.status = 'done'; touch(); record(c); };
@@ -323,6 +340,7 @@ async function main() {
     const actual = c.actual || c.pendingActual;
     const pred = { engine: c.engine, native: brief(c.sims.native), nativeBlockedBy: c.nativeBlockers };
     const row = { ts: new Date().toISOString(), turn: c.meta.turn, myHero: c.meta.myHero, oppHero: c.meta.oppHero, pred, actual, me: c.me, opp: c.opp };
+    gameCombats.push({ turn: c.meta.turn, actual, sim: c.sim, engine: c.engine, blockers: c.blockerIds, battleInfo: c.full.battleInfo });
     fs.appendFile(HISTORY, JSON.stringify(row) + '\n', () => {});
     try {
       const f = c.full;
@@ -490,13 +508,29 @@ async function main() {
     } else if (req.url === '/ui') {
       json(res, { layout: ui, editSeq, showSeq, settings, ratingSources: RATING_SOURCES, version: VERSION_TEXT });
     } else if (req.url.startsWith('/stats')) {
-      json(res, { ...history.view(heroName), inGame: state.inGame, inCombat: !!(state.combat && !state.combat.actual && state.inGame) });
+      json(res, { ...history.view(heroName), inGame: state.inGame, inCombat: !!(state.combat && !state.combat.actual && state.inGame),
+        community: communityView(), share: { enabled: settings.shareStats, queued: share.queued() } });
     } else if (req.url.startsWith('/state')) {
       let buffs = null;
+      let tribes = null;
       if (state.inGame) try { buffs = gs.myBuffs(); if (buffs) buffs = withRelevance(buffs); } catch { buffs = null; }
-      json(res, { ...state, buffs });
+      if (state.inGame) try { tribes = { found: lobbyTribes(gs.lobbyMinions(), cards), total: LOBBY_SIZE }; } catch { tribes = null; }
+      json(res, { ...state, buffs, tribes });
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.port, '127.0.0.1', () => console.log(`[bg-sim] http://127.0.0.1:${CFG.port}/state  threads=${CFG.threads} budget=${CFG.timeMs}ms`));
+
+  // community statistics: queued games are retried every 10 min; the aggregate is downloaded twice a day
+  const shareLog = (m) => console.log('[bg-sim] ' + m);
+  // all players' statistics for the overlay: hero ids -> names (skins were merged by the senders)
+  const communityView = () => {
+    const c = share.getCommunity();
+    if (!c || !c.games) return c ? { games: 0 } : null;
+    return { at: c.at, games: c.games, installs: c.installs, heroes: (c.heroes || []).map((r) => ({ ...r, name: heroName(r.key) })),
+      lobby: c.lobby || [], mine: c.mine || [] };
+  };
+  setInterval(() => { if (settings.shareStats && share.queued()) share.flush(shareLog); }, 10 * 60 * 1000);
+  setTimeout(() => share.fetchCommunity(shareLog), 30000);
+  setInterval(() => share.fetchCommunity(shareLog), 12 * 3600 * 1000);
 
   // updates: first check shortly after start, then twice a day (one GitHub API request each)
   setTimeout(() => updater.check(), 20000);

@@ -1,0 +1,13 @@
+// BG Sim community statistics: Cloudflare Worker + D1 (Workers Free plan only — over the free limits requests fail,
+// nothing is billed). No R2: it has no spending cap. Deploy: npx wrangler deploy  (from this folder)
+{
+  "name": "bgsim-stats",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "bgsim-stats", "database_id": "<your D1 database id>" }
+  ],
+  // daily aggregation of the new games into the counters + the published snapshot
+  "triggers": { "crons": ["17 3 * * *"] }
+}

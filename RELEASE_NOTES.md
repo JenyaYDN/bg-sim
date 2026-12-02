@@ -1,3 +1,17 @@
+## v0.3.0 — lobby types, statistics, community statistics
+
+**English**
+- **Lobby minion types**: BG Sim works out the five minion types of the lobby during the game and shows them in a small column next to the game's hero list (Settings → Panels).
+- New **Statistics** tab: your average place, top-4 and wins by hero, by lobby type and by the type you played.
+- **Community statistics (optional)**: on the first start BG Sim asks once whether to share anonymous game statistics. If you agree, after each game it sends hero, place, lobby types, rating rounded to a 1000 bracket and how its predictions did — no BattleTag, account or names. In return you can see the statistics of all players («Whose statistics: all players»). You can switch it off any time (Settings → Statistics). Details: README → Privacy.
+- The statistics server's source is in `server/` (Cloudflare Worker, free plan).
+
+**Українська**
+- **Типи істот лобі**: BG Sim визначає п'ять типів лобі під час гри й показує їх маленьким стовпчиком біля списку героїв (Налаштування → Панелі).
+- Нова вкладка **«Статистика»**: середнє місце, топ-4 і перемоги за героями, за типами лобі та за типом, яким ти грав.
+- **Спільна статистика (за бажанням)**: при першому запуску BG Sim один раз питає, чи ділитися анонімною статистикою. Якщо погодитись, після кожної гри надсилається герой, місце, типи лобі, рейтинг з точністю до тисячі та точність прогнозів — без BattleTag, акаунта та імен. Натомість видно статистику всіх гравців («Чия статистика: усіх гравців»). Вимкнути можна будь-коли (Налаштування → Статистика). Деталі: README → Приватність.
+- Код сервера статистики — у `server/` (Cloudflare Worker, безкоштовний план).
+
 ## v0.2.3 — reliability fixes
 
 **English**

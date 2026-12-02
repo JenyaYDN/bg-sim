@@ -11,6 +11,7 @@ const GAMES = path.join(DATA, 'games.jsonl');
 const SESSION = path.join(DATA, 'session.json');   // legacy: last known rating
 const LAST_RATING = path.join(DATA, 'rating.json');
 const { OcrRating, inBgLobby } = require('./ocr-rating');
+const { lobbyTribes, mainTribe } = require('./tribes');
 
 function dirDate(dir) {
   const m = /Hearthstone_(\d{4})_(\d\d)_(\d\d)_(\d\d)_(\d\d)_(\d\d)/.exec(dir);
@@ -48,12 +49,18 @@ class History {
     this.logDir = null;     // current log folder (LoadingScreen.log tells whether the BG lobby is shown)
     this.ocr = new OcrRating();
     this.ocrPending = null; // OCR value waiting for a second identical read
+    this.cards = null;      // card data (set by main.js): the lobby's minion types and the type I built
   }
 
   has(start) { return this.games.some((g) => g.start === start); }
 
   add(g) {
-    if (this.has(g.start)) return null;
+    const old = this.games.find((x) => x.start === g.start);
+    if (old) {
+      // games recorded before types were tracked get them when their log is read again
+      if (old.tribes === undefined && g.tribes !== undefined) { old.tribes = g.tribes; old.myTribe = g.myTribe; this.save(); }
+      return null;
+    }
     this.games.push(g);
     this.games.sort((a, b) => (a.start < b.start ? -1 : 1));
     this.save();
@@ -93,6 +100,7 @@ class History {
       start: absTime(path.basename(dir), s.start),
       end: absTime(path.basename(dir), s.end),
       hero: s.hero, place: s.place, turns: s.turn, duos: s.duos, mode: gameType,
+      ...(this.cards ? { tribes: lobbyTribes(s.lobbyMinions, this.cards), myTribe: mainTribe(s.myBoard, this.cards) } : {}),
       ratingBefore: null, ratingAfter: null, ...extra,
     });
   }
@@ -174,6 +182,31 @@ class History {
       total: { games: this.games.length, avgPlace: avg(this.games) },
       sessionRecent,
       recent,
+      breakdown: this.breakdown(heroName),
+    };
+  }
+
+  // average place per hero, per lobby type and per type I built (solo games only: Duos places are 1–4)
+  breakdown(heroName) {
+    const solo = this.games.filter((g) => !g.duos && g.place);
+    const group = (keysOf) => {
+      const m = new Map();
+      for (const g of solo) for (const k of keysOf(g)) {
+        if (k == null) continue;
+        const r = m.get(k) || { key: k, games: 0, sum: 0, top4: 0, wins: 0 };
+        r.games++; r.sum += g.place; if (g.place <= 4) r.top4++; if (g.place === 1) r.wins++;
+        m.set(k, r);
+      }
+      return [...m.values()].map(({ sum, ...r }) => ({ ...r, avgPlace: sum / r.games, top4: r.top4 / r.games }))
+        .sort((a, b) => b.games - a.games || a.avgPlace - b.avgPlace);
+    };
+    const withTribes = solo.filter((g) => Array.isArray(g.tribes) && g.tribes.length);
+    return {
+      games: solo.length,
+      withTribes: withTribes.length,
+      heroes: group((g) => [heroName(g.hero)]).map((r) => ({ ...r, name: r.key })),  // by name: skins share it
+      lobby: group((g) => (Array.isArray(g.tribes) ? g.tribes : [])),
+      mine: group((g) => (Array.isArray(g.tribes) && g.tribes.length ? [g.myTribe || 'MIXED'] : [])),
     };
   }
 }

@@ -38,6 +38,22 @@ only when it starts.
 - Card data (`cards_enUS.json`) is downloaded at run time from `static.zerotoheroes.com`
   through an MIT-licensed card reference library (see `dist-files/THIRD_PARTY_NOTICES.txt`).
 
+## Privacy and community statistics
+
+BG Sim works fully offline by default. On the first start it asks once whether you want to **share anonymous
+statistics**; you can change the answer at any time (settings → «Statistics»). Only when it is on, after every
+finished game BG Sim sends one record to the BG Sim statistics server (source in [`server/`](server/)):
+
+- hero, final place, number of turns, mode, the lobby's minion types and your main type;
+- your rating rounded down to a 1000 bracket (e.g. 6000), never the exact number;
+- for each combat: turn, result, damage, the predicted chance of that result, and unsupported card ids;
+- for a few combats (unsupported, surprising, or a 15% random sample) the two boards — card ids and stats only.
+
+Not sent: your BattleTag, account, opponents' names or anything else from your computer; the server does not
+store IP addresses. The record carries a random installation id (`data/install.json`) so the server can
+drop duplicates; it is not linked to any account. In return the app downloads the aggregated statistics of all
+players twice a day (hero and type placements per rating bracket), shown under «Whose statistics: all players».
+
 ## Building from source
 Linux:
 ```sh
