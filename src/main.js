@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const { StringDecoder } = require('string_decoder');
 const { GameState } = require('./gamestate');
 const { loadCards } = require('./cards');
 const { History } = require('./history');
@@ -64,17 +65,20 @@ function pollWinPid() {
 if (IS_WIN) { pollWinPid(); setInterval(pollWinPid, 3000).unref(); }
 
 // is Hearthstone.exe running (Wine on Linux, native on Windows)?
+// Linux: the last pid found is checked first, so the full /proc scan runs only while the game is not running
+let lastHsPid = null;
+const isHsProc = (pid) => {
+  try {
+    const first = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0];
+    return first.split(/[\\/]/).pop().toLowerCase() === 'hearthstone.exe';
+  } catch { return false; }
+};
 function hearthstonePid() {
   if (IS_WIN) return winPid;
+  if (lastHsPid && isHsProc(lastHsPid)) return lastHsPid;
+  lastHsPid = null;
   try {
-    for (const d of fs.readdirSync('/proc')) {
-      if (!/^\d+$/.test(d)) continue;
-      let cmd;
-      try { cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8'); } catch { continue; }
-      const first = cmd.split('\0')[0];
-      const base = first.split(/[\\/]/).pop();
-      if (base.toLowerCase() === 'hearthstone.exe') return +d;
-    }
+    for (const d of fs.readdirSync('/proc')) if (/^\d+$/.test(d) && isHsProc(d)) return (lastHsPid = +d);
   } catch {}
   return null;
 }
@@ -84,6 +88,7 @@ const state = {
   inGame: false,
   combat: null, // { meta, boards, sim, actual }
   last: null, // previous combat (with actual outcome)
+  recent: [], // this game's finished combats (the overlay's "This game" strip)
   hsActive: true, // Hearthstone is the active window (Windows: wincap fg; Linux: xprop); true when unknown
   updated: Date.now(),
 };
@@ -91,16 +96,11 @@ const touch = () => { state.updated = Date.now(); };
 
 function latestLogDir() {
   const logs = path.join(CFG.hsDir, 'Logs');
-  let best = null;
+  let best = null; // folder names carry the start time: the greatest name is the newest
   try {
-    for (const d of fs.readdirSync(logs)) {
-      if (!d.startsWith('Hearthstone_')) continue;
-      const p = path.join(logs, d);
-      const m = fs.statSync(p).mtimeMs;
-      if (!best || d > best.name) best = { name: d, path: p, mtime: m };
-    }
+    for (const d of fs.readdirSync(logs)) if (d.startsWith('Hearthstone_') && (!best || d > best)) best = d;
   } catch {}
-  return best && best.path;
+  return best && path.join(logs, best);
 }
 
 function briefBoard(b) {
@@ -249,6 +249,7 @@ async function main() {
   let lastPeriodic = 0;
   setInterval(() => {
     if (state.inGame || history.source === 'off') return;
+    if (!hearthstonePid()) return; // nothing to read (OCR: no window; memory: no process)
     const every = history.source === 'ocr' ? 6000 : 90000;
     if (Date.now() - lastPeriodic < every) return;
     lastPeriodic = Date.now();
@@ -334,29 +335,35 @@ async function main() {
   let file = null, fd = null, pos = 0, rest = '';
   const open = (d) => {
     if (fd !== null) { try { fs.closeSync(fd); } catch {} }
-    dir = d; file = path.join(d, 'Power.log'); fd = null; pos = 0; rest = '';
+    dir = d; file = path.join(d, 'Power.log'); fd = null; pos = 0; rest = ''; decoder = new StringDecoder('utf8');
     history.logDir = d;
     gameNo = 0;  // game numbers are per log file (same as tools/collect-boards.js)
     gs.reset(); gs.isBattlegrounds = false; live = false;
     console.log('[bg-sim] watching', file);
   };
   const buf = Buffer.alloc(4 * 1024 * 1024);
+  // a read can end inside a multi-byte UTF-8 character (non-English clients): the decoder keeps the partial bytes
+  let decoder = new StringDecoder('utf8');
+  let lastDirScan = 0;
   const pump = () => {
-    const d = latestLogDir();
-    if (d && d !== dir) open(d);
+    if (Date.now() - lastDirScan >= 1000 || !dir) {  // a new log folder appears when Hearthstone starts
+      lastDirScan = Date.now();
+      const d = latestLogDir();
+      if (d && d !== dir) open(d);
+    }
     if (!file) { state.status = 'no-logs'; return; }
     if (fd === null) {
       try { fd = fs.openSync(file, 'r'); } catch { state.status = 'waiting-for-game'; return; }
     }
     let size;
     try { size = fs.fstatSync(fd).size; } catch { fd = null; return; }
-    if (size < pos) { pos = 0; rest = ''; gs.reset(); gameNo = 0; }
+    if (size < pos) { pos = 0; rest = ''; decoder = new StringDecoder('utf8'); gs.reset(); gameNo = 0; }
     while (pos < size) {
       const n = fs.readSync(fd, buf, 0, Math.min(buf.length, size - pos), pos);
       if (n <= 0) break;
       pos += n;
       lastLogData = Date.now();
-      const text = rest + buf.toString('utf8', 0, n);
+      const text = rest + decoder.write(buf.subarray(0, n));
       const lines = text.split('\n');
       rest = lines.pop();
       for (const l of lines) gs.line(l);
@@ -377,6 +384,18 @@ async function main() {
   };
   setInterval(pump, 100);
   pump();
+
+  // the log of a game that Hearthstone left without GAMEOVER (closed, crashed) ends mid-game:
+  // once Hearthstone.exe is gone (two checks in a row), we are not in a game whatever the log says
+  let hsMissing = 0;
+  setInterval(() => {
+    if (!state.inGame || !live) { hsMissing = 0; return; }
+    if (hearthstonePid()) { hsMissing = 0; return; }
+    if (++hsMissing < 2) return;
+    hsMissing = 0;
+    console.log('[bg-sim] Hearthstone is not running — game left without GAMEOVER, leaving game');
+    state.inGame = false; state.combat = null; touch();
+  }, 5000).unref();
 
   // ---- HTTP for the overlay ----
   const bye = async () => {
@@ -413,23 +432,25 @@ async function main() {
     res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
     res.end(JSON.stringify(obj));
   };
+  const fail = (res, e) => { res.writeHead(400); res.end(String(e.message)); };
+  // JSON body of a POST (at most 64 KB) -> handler; a bad body answers 400
+  const withBody = (req, res, handler) => {
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 65536) req.destroy(); });
+    req.on('end', () => { try { handler(JSON.parse(body)); } catch (e) { fail(res, e); } });
+  };
   http.createServer((req, res) => {
     if (req.url === '/settings' && req.method === 'POST') {
-      let body = '';
-      req.on('data', (d) => { body += d; if (body.length > 65536) req.destroy(); });
-      req.on('end', () => {
-        try {
-          const patch = JSON.parse(body);
-          for (const k of Object.keys(settings)) if (k in patch && typeof patch[k] === typeof settings[k]) settings[k] = patch[k];
-          settings.threads = Math.max(1, Math.min(os.cpus().length, settings.threads | 0));
-          if (!['auto', 'uk', 'en'].includes(settings.language)) settings.language = 'auto';
-          if (!['bar', 'panel'].includes(settings.predStyle)) settings.predStyle = 'bar';
-          if (!RATING_SOURCES.includes(settings.ratingSource)) settings.ratingSource = RATING_SOURCES[0];
-          history.source = settings.ratingSource;
-          settings.maxSims = Math.max(1000, Math.min(10_000_000, settings.maxSims | 0));
-          saveSettings();
-          json(res, settings);
-        } catch (e) { res.writeHead(400); res.end(String(e.message)); }
+      withBody(req, res, (patch) => {
+        for (const k of Object.keys(settings)) if (k in patch && typeof patch[k] === typeof settings[k]) settings[k] = patch[k];
+        settings.threads = Math.max(1, Math.min(os.cpus().length, settings.threads | 0));
+        if (!['auto', 'uk', 'en'].includes(settings.language)) settings.language = 'auto';
+        if (!['bar', 'panel'].includes(settings.predStyle)) settings.predStyle = 'bar';
+        if (!RATING_SOURCES.includes(settings.ratingSource)) settings.ratingSource = RATING_SOURCES[0];
+        history.source = settings.ratingSource;
+        settings.maxSims = Math.max(1000, Math.min(10_000_000, settings.maxSims | 0));
+        saveSettings();
+        json(res, settings);
       });
     } else if (req.url === '/settings') {
       json(res, settings);
@@ -449,7 +470,7 @@ async function main() {
     } else if (req.url === '/update/check' && req.method === 'POST') {
       updater.check().then((u) => json(res, u));
     } else if (req.url === '/update/install' && req.method === 'POST') {
-      updater.install(bye, DATA).then((u) => json(res, u), (e) => { res.writeHead(400); res.end(String(e.message)); });
+      updater.install(bye, DATA).then((u) => json(res, u), (e) => fail(res, e));
     } else if (req.url === '/ui/show' && req.method === 'POST') {
       showSeq++;
       json(res, { showSeq });
@@ -461,25 +482,19 @@ async function main() {
       editSeq++;
       json(res, { editSeq });
     } else if (req.url === '/ui' && req.method === 'POST') {
-      let body = '';
-      req.on('data', (d) => { body += d; if (body.length > 65536) req.destroy(); });
-      req.on('end', () => {
-        try {
-          ui = JSON.parse(body);
-          fs.writeFileSync(UI_FILE, JSON.stringify(ui, null, 1));
-          json(res, { ok: true });
-        } catch (e) { res.writeHead(400); res.end(String(e.message)); }
+      withBody(req, res, (layout) => {
+        ui = layout;
+        fs.writeFileSync(UI_FILE, JSON.stringify(ui, null, 1));
+        json(res, { ok: true });
       });
     } else if (req.url === '/ui') {
       json(res, { layout: ui, editSeq, showSeq, settings, ratingSources: RATING_SOURCES, version: VERSION_TEXT });
     } else if (req.url.startsWith('/stats')) {
-      res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
-      res.end(JSON.stringify({ ...history.view(heroName), inGame: state.inGame, inCombat: !!(state.combat && !state.combat.actual && state.inGame) }));
+      json(res, { ...history.view(heroName), inGame: state.inGame, inCombat: !!(state.combat && !state.combat.actual && state.inGame) });
     } else if (req.url.startsWith('/state')) {
-      res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
       let buffs = null;
-      if (state.inGame) try { buffs = gs.myBuffs(); if (buffs) buffs = withRelevance(buffs); } catch (e) { buffs = null; }
-      res.end(JSON.stringify({ ...state, buffs }));
+      if (state.inGame) try { buffs = gs.myBuffs(); if (buffs) buffs = withRelevance(buffs); } catch { buffs = null; }
+      json(res, { ...state, buffs });
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.port, '127.0.0.1', () => console.log(`[bg-sim] http://127.0.0.1:${CFG.port}/state  threads=${CFG.threads} budget=${CFG.timeMs}ms`));
 

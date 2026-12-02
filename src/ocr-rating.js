@@ -194,17 +194,15 @@ class OcrRating {
 // Is the client on the Battlegrounds lobby screen? (LoadingScreen.log: "OnSceneLoaded() - prevMode=X currMode=BACON")
 function inBgLobby(logDir) {
   if (!logDir) return false;
-  let txt;
+  let txt, fd;
   try {
-    const f = path.join(logDir, 'LoadingScreen.log');
-    const fd = fs.openSync(f, 'r');
+    fd = fs.openSync(path.join(logDir, 'LoadingScreen.log'), 'r');
     const size = fs.fstatSync(fd).size;
     const n = Math.min(size, 64 * 1024);
     const buf = Buffer.alloc(n);
     fs.readSync(fd, buf, 0, n, size - n);
-    fs.closeSync(fd);
     txt = buf.toString('utf8');
-  } catch { return false; }
+  } catch { return false; } finally { if (fd !== undefined) fs.closeSync(fd); }
   const all = [...txt.matchAll(/OnSceneLoaded\(\) - prevMode=\w+ currMode=(\w+)/g)];
   return all.length > 0 && all.at(-1)[1] === 'BACON';
 }

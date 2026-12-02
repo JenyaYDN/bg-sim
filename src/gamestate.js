@@ -558,7 +558,6 @@ class GameState extends EventEmitter {
   }
 
   anomalies() {
-    const g = this.entities.get(this.gameEntityId);
     const out = [];
     for (const e of this.entities.values()) {
       if (e.get('CARDTYPE') === 'BATTLEGROUND_ANOMALY' && e.get('ZONE') === 'PLAY' && e.cardId) out.push(e.cardId);

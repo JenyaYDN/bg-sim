@@ -1,3 +1,19 @@
+## v0.2.3 — reliability fixes
+
+**English**
+- **Fix:** if Hearthstone closed or crashed in the middle of a game, BG Sim kept showing "in game" (the log ends without a game-over). It now notices that Hearthstone is no longer running and leaves the game.
+- **Fix:** a stuck simulation could leave the prediction "simulating" for the rest of the game; the engine is now stopped after its time budget.
+- **Fix:** with a non-English game client, card names split across two log reads could be garbled.
+- Game history is saved safely (a crash while saving can no longer empty it).
+- No rating reads while Hearthstone is closed, fewer background checks.
+
+**Українська**
+- **Виправлено:** якщо Hearthstone закрився або впав посеред гри, BG Sim далі показував «у грі» (лог обривається без кінця гри). Тепер BG Sim бачить, що гра закрита, і виходить з гри.
+- **Виправлено:** зависла симуляція могла лишати прогноз у стані «симуляція» до кінця гри; тепер рушій зупиняється після ліміту часу.
+- **Виправлено:** з неанглійським клієнтом гри назви карт на межі двох читань логу могли ламатися.
+- Історія ігор зберігається надійно (збій під час запису більше не може її стерти).
+- Рейтинг не зчитується, поки Hearthstone закритий; менше фонових перевірок.
+
 ## v0.2.2 — in-app updates, prediction bar above the opponent
 
 **English**

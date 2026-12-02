@@ -341,15 +341,15 @@ const IMPLEMENTED = new Set([
   // Jarred Frostling (TRINKETS bit 1024) stays a blocker: Elementals played this game (Frostling stats) is not in the log
   'BG30_MagicItem_439',   // Designer Eyepatch: tripling rule (recruit)
 ]);
-const isAberration = (card) => (card?.races || []).some((r) => r === 'ABERRATION' || r === 'ALL');
-const isBeetle = (card) => /^Beetle$/.test(card?.name || '');
-const isBeast = (card) => (card?.races || []).some((r) => r === 'BEAST' || r === 'ALL');
-const isMurloc = (card) => (card?.races || []).some((r) => r === 'MURLOC' || r === 'ALL');
-const isUndead = (card) => (card?.races || []).some((r) => r === 'UNDEAD' || r === 'ALL');
-const isQuilboar = (card) => (card?.races || []).some((r) => r === 'QUILBOAR' || r === 'ALL');
-const isElemental = (card) => (card?.races || []).some((r) => r === 'ELEMENTAL' || r === 'ALL');
 const hasRace = (card, r) => (card?.races || []).some((x) => x === r || x === 'ALL');
-const isDragon = (card) => (card?.races || []).some((r) => r === 'DRAGON' || r === 'ALL');
+const isBeetle = (card) => /^Beetle$/.test(card?.name || '');
+const isAberration = (card) => hasRace(card, 'ABERRATION');
+const isBeast = (card) => hasRace(card, 'BEAST');
+const isMurloc = (card) => hasRace(card, 'MURLOC');
+const isUndead = (card) => hasRace(card, 'UNDEAD');
+const isQuilboar = (card) => hasRace(card, 'QUILBOAR');
+const isElemental = (card) => hasRace(card, 'ELEMENTAL');
+const isDragon = (card) => hasRace(card, 'DRAGON');
 
 // Card-ID facts (static data, no third-party code at runtime). Refresh after a BG patch with tools/card-facts.js.
 // Cards whose Reborn copy keeps the dead minion's script data (e.g. Faceless Converter's grown Deity buff).
@@ -708,15 +708,19 @@ function stats(h) {
   return { avg: sum / n, min: entries[0][0], max: entries.at(-1)[0], p10: pct(0.1), p50: pct(0.5), p90: pct(0.9), dist: entries };
 }
 
-// native/bgsim(.exe) as a child process: protocol on stdin, result JSON on stdout
-function runBinary(protocol) {
+// native/bgsim(.exe) as a child process: protocol on stdin, result JSON on stdout.
+// Killed after the time budget + 10 s, so a stuck run cannot leave the combat "simulating" forever.
+function runBinary(protocol, timeMs) {
   return new Promise((resolve, reject) => {
     const p = spawn(BIN, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     let out = '', err = '';
+    const timer = setTimeout(() => { err = `timed out after ${timeMs + 10000} ms`; p.kill('SIGKILL'); }, timeMs + 10000);
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { err += d; });
-    p.on('error', reject);
+    p.stdin.on('error', () => {});  // process died before reading its input: 'close' reports it
+    p.on('error', (e) => { clearTimeout(timer); reject(e); });
     p.on('close', (code) => {
+      clearTimeout(timer);
       try { resolve(JSON.parse(out)); } catch { reject(new Error(`bgsim exit ${code}: ${err || out}`)); }
     });
     p.stdin.end(protocol);
@@ -735,7 +739,7 @@ const available = () => (backend() === 'wasm' ? wasm.available() : fs.existsSync
 
 async function run(battleInfo, cards, { sims = 10_000_000, threads = 6, timeMs = 3000, seed = 0 } = {}) {
   const protocol = toProtocol(battleInfo, cards, { sims, threads, timeMs, seed });
-  const r = backend() === 'wasm' ? await wasm.run(protocol) : await runBinary(protocol);
+  const r = backend() === 'wasm' ? await wasm.run(protocol) : await runBinary(protocol, timeMs);
   const n = r.won + r.tied + r.lost, pc = (x) => (n ? (100 * x) / n : 0);
   return {
     final: true, engine: 'native', sims: n, elapsedMs: r.elapsedMs, rate: Math.round((n * 1000) / Math.max(1, r.elapsedMs)),

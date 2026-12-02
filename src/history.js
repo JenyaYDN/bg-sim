@@ -50,19 +50,23 @@ class History {
     this.ocrPending = null; // OCR value waiting for a second identical read
   }
 
-  key(g) { return g.start; }
   has(start) { return this.games.some((g) => g.start === start); }
 
   add(g) {
     if (this.has(g.start)) return null;
     this.games.push(g);
     this.games.sort((a, b) => (a.start < b.start ? -1 : 1));
-    fs.writeFileSync(GAMES, this.games.map((x) => JSON.stringify(x)).join('\n') + '\n');
+    this.save();
     return g;
   }
 
-  update(g) {
-    fs.writeFileSync(GAMES, this.games.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  update() { this.save(); }
+
+  // whole file via a temp file + rename: a crash mid-write cannot truncate the history
+  save() {
+    const tmp = GAMES + '.tmp';
+    fs.writeFileSync(tmp, this.games.map((x) => JSON.stringify(x)).join('\n') + '\n');
+    fs.renameSync(tmp, GAMES);
   }
 
   // Parse every finished game from old log folders (except the one being tailed).
@@ -143,13 +147,9 @@ class History {
       heroName: heroName(g.hero),
       delta: g.ratingBefore != null && g.ratingAfter != null ? g.ratingAfter - g.ratingBefore : null,
     });
-    const sessionRecent = this.games.filter((g) => g.end >= this.session.startedAt).slice(-10).reverse().map(decorate);
-    const recent = this.games.slice(-10).reverse().map((g) => ({
-      ...g,
-      heroName: heroName(g.hero),
-      delta: g.ratingBefore != null && g.ratingAfter != null ? g.ratingAfter - g.ratingBefore : null,
-    }));
     const sessGames = this.games.filter((g) => g.end >= this.session.startedAt);
+    const sessionRecent = sessGames.slice(-10).reverse().map(decorate);
+    const recent = this.games.slice(-10).reverse().map(decorate);
     const last10 = this.games.slice(-10);
     const avg = (a) => (a.length ? a.reduce((s, g) => s + g.place, 0) / a.length : null);
     const block = (list) => {
