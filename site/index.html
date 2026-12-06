@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BG Sim — Hearthstone Battlegrounds combat predictor</title>
+<meta name="description" content="Free overlay for Hearthstone Battlegrounds: win / tie / loss odds and damage for every combat, rating and game history. Windows and Linux.">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root { --bg: #0f1115; --surface: #15181d; --raised: #1e232a; --line: #272d35; --ink: #eef1f5; --ink2: #9aa3ae;
+          --gold: #e8b64c; --win: #0aac23; --loss: #dc3c3d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--gold); }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; }
+  /* bilingual: one page, the <html lang> decides which spans show */
+  html[lang="uk"] .en, html[lang="en"] .uk { display: none; }
+  header { display: flex; align-items: center; gap: 12px; }
+  header img { width: 40px; height: 40px; border-radius: 9px; }
+  header b { font-size: 20px; }
+  .lang { margin-left: auto; display: flex; gap: 4px; }
+  .lang button { background: none; border: 1px solid var(--line); color: var(--ink2); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 14px; }
+  .lang button[aria-pressed="true"] { color: var(--ink); border-color: var(--gold); }
+  .hero { text-align: center; padding: 48px 0 24px; }
+  h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; margin: 0 0 12px; }
+  .sub { color: var(--ink2); font-size: 18px; max-width: 640px; margin: 0 auto 28px; }
+  .dl { display: inline-block; background: var(--gold); color: #1a1406; font-weight: 700; font-size: 18px; text-decoration: none;
+        padding: 14px 28px; border-radius: 12px; }
+  .dl:hover { filter: brightness(1.08); }
+  .dl:focus-visible, .lang button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .meta { color: var(--ink2); font-size: 14px; margin-top: 12px; }
+  .shot { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); }
+  .wide { margin: 32px 0 8px; }
+  .cap { color: var(--ink2); font-size: 14px; text-align: center; margin: 6px 0 0; }
+  h2 { font-size: 24px; margin: 48px 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--ink2); }
+  .two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+  ol { padding-left: 20px; } li { margin: 6px 0; }
+  .note { background: var(--raised); border-left: 3px solid var(--gold); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--line); margin-top: 48px; padding-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="img/icon.png" alt="">
+    <b>BG Sim</b>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-l="uk">UA</button>
+      <button type="button" data-l="en">EN</button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <h1><span class="uk">Знай шанси бою ще до його початку</span><span class="en">Know your odds before the fight starts</span></h1>
+    <p class="sub">
+      <span class="uk">Безкоштовний оверлей для Hearthstone Battlegrounds: шанс перемоги, нічиєї й поразки, очікувана шкода та летальні шанси — для кожного бою, прямо над столом.</span>
+      <span class="en">A free overlay for Hearthstone Battlegrounds: win, tie and loss odds, expected damage and lethal chances for every combat, right above the board.</span>
+    </p>
+    <a class="dl" id="dl" href="https://github.com/JenyaYDN/bg-sim/releases/latest/download/BG-Sim-setup.exe">
+      <span class="uk">Завантажити</span><span class="en">Download</span> <span id="os">— Windows</span>
+    </a>
+    <p class="meta">
+      <span id="other"></span>
+      · <a href="https://github.com/JenyaYDN/bg-sim/releases/latest"><span class="uk">усі файли й зміни</span><span class="en">all files and changes</span></a>
+    </p>
+    <img class="shot wide" src="img/bar.webp" width="1100" height="120"
+         alt="Prediction bar above the opponent's portrait: 46.3% win, 12.1% tie, 41.6% loss, damage 7.1 / 8.4">
+    <p class="cap"><span class="uk">Прогноз над портретом суперника на початку кожного бою</span><span class="en">The prediction above the opponent's portrait at the start of every combat</span></p>
+  </section>
+
+  <h2><span class="uk">Що вміє</span><span class="en">What it does</span></h2>
+  <div class="grid">
+    <div class="card"><h3><span class="uk">Прогноз бою</span><span class="en">Combat prediction</span></h3>
+      <p><span class="uk">Власний рушій симулює бій сотні тисяч разів за секунду і показує шанси та шкоду.</span><span class="en">Its own engine simulates the fight hundreds of thousands of times a second and shows the odds and damage.</span></p></div>
+    <div class="card"><h3><span class="uk">Рейтинг та історія</span><span class="en">Rating and history</span></h3>
+      <p><span class="uk">Зміна рейтингу за гру й сесію, середнє місце, топ-4, ваші герої.</span><span class="en">Rating change per game and session, average place, top 4, your heroes.</span></p></div>
+    <div class="card"><h3><span class="uk">Бафи й типи лобі</span><span class="en">Buffs and lobby types</span></h3>
+      <p><span class="uk">Заклинання таверни, Самоцвіти, атака нежиті — і п'ять типів істот цього лобі.</span><span class="en">Tavern spells, Blood Gems, Undead attack — and the five minion types of this lobby.</span></p></div>
+    <div class="card"><h3><span class="uk">Solo і Duos</span><span class="en">Solo and Duos</span></h3>
+      <p><span class="uk">У Duos прогноз враховує столи обох команд.</span><span class="en">In Duos the prediction includes both teams' boards.</span></p></div>
+  </div>
+
+  <div class="two" style="margin-top:24px">
+    <div>
+      <img class="shot" src="img/panels.webp" width="760" height="290" loading="lazy"
+           alt="Last combat panel (won, chance was 46.3%) and session statistics with rating 6202">
+      <img class="shot" src="img/buffs.webp" width="1100" height="190" loading="lazy" style="margin-top:16px"
+           alt="Buff strip: Tavern spells +14/+14, Blood Gem 6/6, free refresh, Undead attack +37, Pirates, Automatons">
+    </div>
+    <img class="shot" src="img/settings.webp" width="518" height="655" loading="lazy"
+         alt="Settings window, Panels tab: prediction, buffs, lobby types, hero pick, opponent board, rating">
+  </div>
+
+  <h2><span class="uk">Встановлення</span><span class="en">Install</span></h2>
+  <div class="two">
+    <div>
+      <h3>Windows 10 / 11</h3>
+      <ol>
+        <li><span class="uk">Завантаж <b>BG-Sim-setup.exe</b> і запусти.</span><span class="en">Download <b>BG-Sim-setup.exe</b> and run it.</span></li>
+        <li><span class="uk">Якщо Windows покаже «Windows захистив ваш ПК» — натисни <b>Докладніше → Виконати все одно</b>. Програма не підписана платним сертифікатом; її код відкритий на GitHub.</span>
+            <span class="en">If Windows shows "Windows protected your PC", click <b>More info → Run anyway</b>. The app isn't signed with a paid certificate; its code is open on GitHub.</span></li>
+        <li><span class="uk">Перезапусти Hearthstone — і грай.</span><span class="en">Restart Hearthstone and play.</span></li>
+      </ol>
+    </div>
+    <div>
+      <h3>Linux</h3>
+      <ol>
+        <li><span class="uk">Завантаж</span><span class="en">Download</span>
+            <a href="https://github.com/JenyaYDN/bg-sim/releases/latest/download/bg-sim-linux-x64.tar.gz">bg-sim-linux-x64.tar.gz</a>.</li>
+        <li><span class="uk">Розпакуй і запусти <code>./install.sh</code>.</span><span class="en">Unpack it and run <code>./install.sh</code>.</span></li>
+        <li><a href="https://github.com/JenyaYDN/bg-sim/blob/main/INSTALL-Linux.md"><span class="uk">Докладна інструкція</span><span class="en">Full guide</span></a></li>
+      </ol>
+    </div>
+  </div>
+  <p><span class="uk">Програма оновлюється сама: нова версія пропонується в налаштуваннях.</span><span class="en">The app updates itself: a new version is offered in the settings.</span></p>
+
+  <h2><span class="uk">Безпека і приватність</span><span class="en">Safety and privacy</span></h2>
+  <div class="note">
+    <span class="uk">BG Sim <b>лише читає</b> лог гри та, у лобі Battlegrounds, число рейтингу на екрані. Він нічого не змінює в грі, не натискає за вас і не надсилає даних без вашої згоди. Анонімну статистику (герой, місце, рейтинг з точністю до тисячі) можна ввімкнути при першому запуску — або ні.</span>
+    <span class="en">BG Sim <b>only reads</b> the game's log file and, in the Battlegrounds lobby, the rating number on screen. It changes nothing in the game, never clicks for you and sends no data without your consent. Anonymous statistics (hero, place, rating rounded to 1000) are opt-in on the first start.</span>
+  </div>
+
+  <footer>
+    <a href="https://github.com/JenyaYDN/bg-sim">GitHub</a> · GPL-3.0 ·
+    <span class="uk">Неофіційний фан-проєкт. Не пов'язаний з Blizzard Entertainment. Hearthstone — торгова марка Blizzard Entertainment, Inc.</span>
+    <span class="en">Unofficial fan project, not affiliated with Blizzard Entertainment. Hearthstone is a trademark of Blizzard Entertainment, Inc.</span>
+  </footer>
+</main>
+<script>
+  // language: saved choice, else the browser's (Ukrainian browser -> Ukrainian page)
+  const pick = (l) => {
+    document.documentElement.lang = l;
+    for (const b of document.querySelectorAll('.lang button')) b.setAttribute('aria-pressed', String(b.dataset.l === l));
+    try { localStorage.setItem('lang', l); } catch {}
+  };
+  let saved = null; try { saved = localStorage.getItem('lang'); } catch {}
+  pick(saved || (/^uk\b/i.test(navigator.language) ? 'uk' : 'en'));
+  for (const b of document.querySelectorAll('.lang button')) b.onclick = () => pick(b.dataset.l);
+
+  // the big button downloads the file for this system; the other system gets a small link
+  const R = 'https://github.com/JenyaYDN/bg-sim/releases/latest/download/';
+  const linux = /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
+  const win = { href: R + 'BG-Sim-setup.exe', name: 'Windows' }, lin = { href: R + 'bg-sim-linux-x64.tar.gz', name: 'Linux' };
+  const [main, alt] = linux ? [lin, win] : [win, lin];
+  document.getElementById('dl').href = main.href;
+  document.getElementById('os').textContent = '— ' + main.name;
+  const a = document.createElement('a'); a.href = alt.href; a.textContent = alt.name;
+  document.getElementById('other').append(a);
+</script>
+</body>
+</html>
