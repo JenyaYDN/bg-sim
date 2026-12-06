@@ -174,7 +174,7 @@ function Find-HsWindow([string]$name = 'Hearthstone') {  # another process name 
 
 function Reply($obj) { [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress -Depth 4)); [Console]::Out.Flush() }
 
-if (-not $engine) { Reply @{ ok = $false; error = 'no-ocr-language' } }
+# no unsolicited "no-ocr-language" line here: replies must pair 1:1 with requests (each OCR request answers it below)
 $script:hsWin = [IntPtr]::Zero
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   if (-not $line.Trim()) { continue }

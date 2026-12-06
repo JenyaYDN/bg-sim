@@ -13,7 +13,7 @@ Item {
     property var st: null              // /state JSON (st.heroChoice from the daemon)
     property bool online: false
     property bool forceShow: false     // edit mode: sample badges so the row can be placed
-    property real gap: 283             // centre-to-centre distance of the game's hero portraits, px
+    property real gap: 344             // centre-to-centre distance of the game's hero portraits, px
 
     readonly property int minAll: 20   // all players' number is used from this many games
 
@@ -29,7 +29,8 @@ Item {
 
     function fmt(v) { return v.toFixed(2) }
     function count(n) { return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n) }
-    function tint(v) { return v <= 4.0 ? good : v >= 5.0 ? bad : ink }
+    readonly property bool duos: !!st && st.mode === "duos"   // Duos places are 1–4
+    function tint(v) { return v <= (duos ? 2.0 : 4.0) ? good : v >= (duos ? 3.0 : 5.0) ? bad : ink }
     // { big, bigTint, line } for one hero
     function view(h) {
         const all = h.all && h.all.games >= minAll ? h.all : null

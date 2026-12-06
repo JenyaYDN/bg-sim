@@ -30,9 +30,8 @@ function installId() {
 function scorePrediction(sim, result) {
   if (!sim) return { p: null, top1: false };
   const pr = { won: sim.won / 100, tie: sim.tied / 100, lost: sim.lost / 100 };
-  const res = result === 'tie' ? 'tie' : result;
   const best = Object.keys(pr).reduce((a, b) => (pr[b] > pr[a] ? b : a));
-  return { p: Math.max(0, Math.min(1, pr[res] ?? 0)), top1: best === res };
+  return { p: Math.max(0, Math.min(1, pr[result] ?? 0)), top1: best === result };
 }
 
 /**
@@ -43,7 +42,7 @@ function buildRecord(g, list) {
   const combats = [], boards = [];
   for (const c of list) {
     if (!c.actual) continue;
-    const res = c.actual.result === 'tie' ? 'tie' : c.actual.result;
+    const res = c.actual.result;
     const { p, top1 } = scorePrediction(c.sim, res);
     combats.push({ turn: c.turn | 0, res, dmg: c.actual.damage | 0, engine: c.engine || 'none', p, top1,
       blk: (c.blockers || []).filter((x) => /^[A-Za-z0-9_]{2,48}$/.test(x)).slice(0, 10) });
@@ -117,4 +116,4 @@ async function fetchCommunity(log = () => {}) {
 const getCommunity = () => community;
 const queued = () => { try { return fs.readdirSync(QUEUE).filter((f) => f.endsWith('.json')).length; } catch { return 0; } };
 
-module.exports = { SERVER, buildRecord, enqueue, flush, fetchCommunity, getCommunity, queued, scorePrediction };
+module.exports = { buildRecord, enqueue, flush, fetchCommunity, getCommunity, queued };

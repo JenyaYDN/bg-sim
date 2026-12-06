@@ -34,9 +34,21 @@ function install() {
   }
   const dir = fs.readdirSync(tmp, { withFileTypes: true }).find((d) => d.isDirectory());
   if (!dir) throw new Error('the package holds no folder');
+  // the old program (not data\) is copied aside first: a copy that fails halfway puts it back instead of mixing versions
+  const copy = (from, to, ...extra) => run(path.join(SYS, 'robocopy.exe'), [from, to, '/E', '/R:5', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', ...extra]);
+  const failed = (x) => x.status === null || x.status >= 8;
+  const bak = fs.mkdtempSync(path.join(os.tmpdir(), 'bgsim-old-'));
+  log('backing up');
+  r = copy(APP, bak, '/XD', path.join(APP, 'data'));
+  if (failed(r)) throw new Error(`backup failed, nothing changed: robocopy exit ${r.status}`);
   log('copying');
-  r = run(path.join(SYS, 'robocopy.exe'), [path.join(tmp, dir.name), APP, '/E', '/R:5', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP']);
-  if (r.status === null || r.status >= 8) throw new Error(`robocopy exit ${r.status}: ${(r.stdout || '').trim().slice(-400)}`);
+  r = copy(path.join(tmp, dir.name), APP);
+  if (failed(r)) {
+    const back = copy(bak, APP);
+    if (!failed(back)) fs.rmSync(bak, { recursive: true, force: true });  // kept only when the restore failed
+    throw new Error(`robocopy exit ${r.status}: ${(r.stdout || '').trim().slice(-400)}; old version ${failed(back) ? 'NOT restored' : 'restored'}`);
+  }
+  fs.rmSync(bak, { recursive: true, force: true });
   fs.rmSync(tmp, { recursive: true, force: true });
   try { fs.unlinkSync(ZIP); } catch {}
   log('update installed');

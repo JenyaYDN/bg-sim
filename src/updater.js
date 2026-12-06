@@ -116,9 +116,14 @@ function linuxHelper(file, log) {
     `app=${sh(APP)}; file=${sh(file)}; log=${sh(log)}`,
     `for p in ${process.pid} ${process.ppid}; do for i in $(seq 1 60); do kill -0 $p 2>/dev/null || break; sleep 0.5; done; done`,
     'sleep 1',
-    '{ tmp=$(mktemp -d) && tar -xzf "$file" -C "$tmp" && src=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -1) \\',
-    '  && cp -a "$src"/. "$app"/ && rm -rf "$tmp" "$file" && echo "$(date -Is) update installed"; } >> "$log" 2>&1 \\',
-    '  || echo "$(date -Is) update failed" >> "$log"',
+    // the old program (not data/) is copied aside first: a copy that fails halfway puts it back instead of mixing versions
+    'set -o pipefail; bak=$(mktemp -d)',  // a failed backup tar must stop the update
+    '{ tmp=$(mktemp -d) && tar -xzf "$file" -C "$tmp" && src=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -1) && [ -n "$src" ] \\',
+    '  && tar -C "$app" --exclude=./data -cf - . | tar -C "$bak" -xf - \\',
+    '  && { cp -a "$src"/. "$app"/ || { cp -a "$bak"/. "$app"/; false; }; } \\',
+    '  && rm -rf "$tmp" "$file" && echo "$(date -Is) update installed"; } >> "$log" 2>&1 \\',
+    '  || echo "$(date -Is) update failed (old version kept)" >> "$log"',
+    'chmod -R u+w "$bak" 2>/dev/null; rm -rf "$bak" "$tmp"',
     'cd "$app" && ./launch.sh >/dev/null 2>&1',
   ].join('\n');
   spawn('bash', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
@@ -137,10 +142,11 @@ async function install(exit, dataDir) {
     try {
       const sha = await download(asset, file);
       const want = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || '');
-      if (want && want[1].toLowerCase() !== sha) throw new Error('checksum mismatch');
+      if (!want) throw new Error('the release gives no sha256 digest');  // never unpack an unchecked file over the app
+      if (want[1].toLowerCase() !== sha) throw new Error('checksum mismatch');
       st.progress = 100; st.state = 'installing';
       const log = path.join(dataDir, 'update.log');
-      fs.appendFileSync(log, `${new Date().toISOString()} updating ${VERSION} -> ${release.tag} (${asset.name}, sha256 ${sha}${want ? ' verified' : ''})\n`);
+      fs.appendFileSync(log, `${new Date().toISOString()} updating ${VERSION} -> ${release.tag} (${asset.name}, sha256 ${sha} verified)\n`);
       if (IS_WIN) windowsHelper(file, log); else linuxHelper(file, log);
       setTimeout(exit, 1500);  // let the UI show "installing" before everything closes
     } catch (e) {
@@ -154,4 +160,4 @@ async function install(exit, dataDir) {
 }
 
 const status = () => ({ ...st });
-module.exports = { check, install, status, cmp, PACKAGED };
+module.exports = { check, install, status };

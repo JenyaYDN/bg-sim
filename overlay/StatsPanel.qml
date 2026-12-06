@@ -35,6 +35,7 @@ Rectangle {
         onClicked: root.toggleRequested(root.showSession)
     }
 
+    readonly property bool duos: !!st && st.mode === "duos"   // statistics of the current mode only (Duos places 1–4)
     readonly property bool showSession: view === "session" || (view === "auto" && autoSession)
     readonly property var block: st ? (showSession ? st.session : st.last10) : null
     readonly property var games: st ? (showSession ? (st.sessionRecent || []) : (st.recent || [])) : []
@@ -59,9 +60,11 @@ Rectangle {
     function shortTime(iso) { return Qt.formatDateTime(new Date(iso), "dd.MM hh:mm") }
     function num(v, digits) { return v === null || v === undefined ? "—" : (digits ? v.toFixed(digits) : String(v)) }
     function errText(e) {
-        return ({ "not-running": tx("гра не запущена"), "not-in-lobby": tx("відкрий лобі Battlegrounds"),
-                  "no-window": tx("оновиться в лобі BG"), "minimized": tx("гру згорнуто"), "reading": tx("читаю…"),
-                  "not-readable": tx("не розпізнано") })[e] || e
+        return ({ "not-running": tx("гра не запущена"), "no-access": tx("немає дозволу: потрібен setcap (див. README)"),
+                  "strings-not-found": tx("дані ще не завантажені грою"), "class-not-found": tx("не знайдено (оновлення гри?)"),
+                  "object-not-found": tx("відкрий вкладку БГ у грі"),
+                  "not-in-lobby": tx("відкрий лобі Battlegrounds"), "no-window": tx("оновиться в лобі BG"),
+                  "minimized": tx("гру згорнуто"), "reading": tx("читаю…"), "not-readable": tx("не розпізнано") })[e] || e
     }
 
     Column {
@@ -77,7 +80,7 @@ Rectangle {
                 width: parent.width - hero.width - f(8)
                 spacing: f(2)
                 Text {
-                    text: root.showSession ? tx("Сесія") : tx("Останні 10 ігор")
+                    text: (root.showSession ? tx("Сесія") : tx("Останні 10 ігор")) + (root.duos ? " · " + tx("Дуо") : "")
                     color: ink; font.pixelSize: f(15); font.bold: true
                 }
                 Text {
@@ -88,15 +91,33 @@ Rectangle {
                     color: ink3; font.pixelSize: f(11)
                 }
             }
-            Column {
+            Row {
                 id: hero
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                Text {
-                    anchors.right: parent.right
-                    text: root.cur ? root.cur : "—"
-                    color: ink; font.pixelSize: f(30); font.bold: true
+                spacing: f(8)
+                // the block's rating change: the one figure with direction colour
+                Rectangle {
+                    readonly property var d: root.block ? root.block.ratingDelta : null
+                    visible: d !== null && d !== undefined
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: f(24); width: dl.implicitWidth + f(14); radius: f(12)
+                    color: !d ? Qt.rgba(1, 1, 1, 0.06) : d > 0 ? Qt.rgba(root.tWin.r, root.tWin.g, root.tWin.b, 0.16) : Qt.rgba(root.tLoss.r, root.tLoss.g, root.tLoss.b, 0.16)
+                    Text {
+                        id: dl; anchors.centerIn: parent
+                        text: parent.visible ? root.signed(parent.d) + (!root.showSession && root.block.ratingKnown < root.block.games ? "*" : "") : ""
+                        color: !parent.d ? root.ink2 : parent.d > 0 ? root.tWin : root.tLoss
+                        font.pixelSize: f(13); font.bold: true; font.features: { "tnum": 1 }
+                    }
                 }
-                Text { anchors.right: parent.right; text: tx("рейтинг"); color: ink3; font.pixelSize: f(11) }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text {
+                        anchors.right: parent.right
+                        text: root.cur ? root.cur : "—"
+                        color: ink; font.pixelSize: f(30); font.bold: true; font.features: { "tnum": 1 }
+                    }
+                    Text { anchors.right: parent.right; text: tx("рейтинг"); color: ink3; font.pixelSize: f(11) }
+                }
             }
         }
 
@@ -117,24 +138,22 @@ Rectangle {
 
         // stat tiles: values in text ink; only the rating change carries direction colour
         Grid {
-            columns: 3; columnSpacing: f(8); rowSpacing: f(8)
+            columns: 4; columnSpacing: f(8); rowSpacing: f(8)
             width: parent.width
             Repeater {
                 model: [
-                    { label: tx("Рейтинг ±"), value: !root.block || root.block.ratingDelta === null || root.block.ratingDelta === undefined ? "—" : root.signed(root.block.ratingDelta) + (!root.showSession && root.block.ratingKnown < root.block.games ? "*" : ""),
-                      color: !root.block || !root.block.ratingDelta ? root.ink : root.block.ratingDelta > 0 ? root.tWin : root.tLoss },
                     { label: tx("Ігор"), value: root.num(root.block ? root.block.games : null), color: root.ink },
                     { label: tx("Сер. місце"), value: root.num(root.block && root.block.games ? root.block.avgPlace : null, 2), color: root.ink },
-                    { label: tx("Топ-4"), value: root.block && root.block.games ? Math.round(root.block.top4 * 100) + "%" : "—", color: root.ink },
-                    { label: tx("Перші місця"), value: root.num(root.block ? root.block.wins : null), color: root.ink }
+                    { label: root.duos ? tx("Топ-2") : tx("Топ-4"), value: root.block && root.block.games ? Math.round(root.block.top4 * 100) + "%" : "—", color: root.ink },
+                    { label: tx("Перші"), value: root.num(root.block ? root.block.wins : null), color: root.ink }
                 ]
                 Rectangle {
-                    width: (col.width - f(16)) / 3; height: tile.implicitHeight + f(14)
+                    width: (col.width - f(24)) / 4; height: tile.implicitHeight + f(14)
                     radius: f(8); color: root.raised
                     Column {
-                        id: tile; x: f(10); anchors.verticalCenter: parent.verticalCenter; spacing: f(1)
-                        Text { text: modelData.value; color: modelData.color; font.pixelSize: f(18); font.bold: true }
-                        Text { text: modelData.label; color: root.ink2; font.pixelSize: f(11) }
+                        id: tile; anchors.centerIn: parent; spacing: f(1)
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.value; color: modelData.color; font.pixelSize: f(18); font.bold: true; font.features: { "tnum": 1 } }
+                        Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.label; color: root.ink2; font.pixelSize: f(10) }
                     }
                 }
             }
@@ -167,8 +186,12 @@ Rectangle {
                         id: delta
                         anchors.right: time.left; anchors.rightMargin: f(10); anchors.verticalCenter: parent.verticalCenter
                         width: f(48); horizontalAlignment: Text.AlignRight
-                        text: modelData.delta !== null && modelData.delta !== undefined ? root.signed(modelData.delta) : ""
-                        color: modelData.delta > 0 ? root.tWin : root.tLoss; font.pixelSize: f(13); font.bold: true
+                        readonly property bool known: modelData.delta !== null && modelData.delta !== undefined
+                        // newest solo game, ended < 30 min ago: the server has not sent the new rating yet
+                        readonly property bool waiting: !known && index === 0 && !modelData.duos && !!modelData.end
+                            && Date.now() - Date.parse(modelData.end) < 30 * 60 * 1000 && !!st && st.ratingError !== "disabled"
+                        text: known ? root.signed(modelData.delta) : waiting ? "···" : ""
+                        color: !known ? root.ink3 : modelData.delta > 0 ? root.tWin : root.tLoss; font.pixelSize: f(13); font.bold: true
                         font.features: { "tnum": 1 }
                     }
                     Text {

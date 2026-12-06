@@ -3,7 +3,7 @@
 //
 // stdin protocol (whitespace-separated, one item per line):
 //   CARD  <idx> <tier> <baseAtk> <baseHp> <baseFlags> <aberration 0|1> <effect> <p1> <p2>
-//   SIDE  <side 0|1> <heroHp> <heroTier>
+//   SIDE  <side 0|1|2|3> <heroHp> <heroTier>   (Duos: 2/3 = the teammates of 0/1, entering when 0/1 is empty)
 //   MIN   <side> <cardIdx> <atk> <hp> <maxHp> <flags>
 //   DEITY <side> <remaining> <atk> <hp> <deityCardIdx> <reborn 0|1>
 //   CAP   <max hero damage, 0 = none>
@@ -62,6 +62,7 @@
 // TRINKET <side> <code> <v1> <v2> <v3> <v4>   trinkets with a combat effect (see enum Trk)
 // HERO <side> <heroPowerEffect> <used 0|1>   (1 = Fire Invocation)
 // CARD <idx> <tier> <baseAtk> <baseHp> <baseFlags> <kind bits: 1 Aberration, 2 Beetle, 4 has Deathrattle> <effect> <p1> <p2> [<p3> <p4>]
+// BEASTBONUS <side> <atk> <hp>   Goldrinn's Blessing this game: Beasts summoned in combat get +atk/+hp
 // MIN  <side> <cardIdx> <atk> <hp> <maxHp> <flags> [sd1 sd2 sd3 sd4]  (defaults: the card's script data)
 // stdout: one JSON object with counts and damage histograms. Side 0 = the player.
 #include <algorithm>
@@ -79,6 +80,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <functional>
 
 enum : uint32_t { TAUNT = 1, DS = 2, POISON = 4, VENOM = 8, REBORN = 16, WINDFURY = 32, MEGAWF = 64, STEALTH = 128, CLEAVE = 256, RESILIENT = 512 };
 constexpr uint32_t BONUS_KW = TAUNT | DS | POISON | VENOM | REBORN | WINDFURY | RESILIENT;  // Bonus Keywords (BG37: Resilient replaced Stealth)
@@ -121,7 +123,13 @@ enum Effect : int { FX_NONE = 0, FX_CTHUN = 1, FX_YSHAARJ = 2, FX_TITUS = 3, FX_
                     // hero-power minions (Raynor / Artanis / Kerrigan / Sneed) and remaining Timewarped
                     FX_BATTLECRUISER = 163, FX_COLOSSUS = 164, FX_CARRIER = 165, FX_VOIDRAY = 166, FX_ZERGLING = 167, FX_HYDRALISK = 168,
                     FX_BANELING = 169, FX_LURKER = 170, FX_VIPER = 171, FX_ULTRALISK = 172, FX_SHREDDER = 173, FX_FESTERGUT = 174,
-                    FX_NELLIE = 175, FX_TW_SMUGGLER = 176, FX_MUTALISK = 177 };
+                    FX_NELLIE = 175, FX_TW_SMUGGLER = 176, FX_MUTALISK = 177,
+                    // react to spells cast on them (Blood Gems played in combat are spells)
+                    FX_THORNWITCH = 178, FX_MOONBEAST = 179,
+                    // Duos: Buddies and Duos-only minions
+                    FX_SPIRIT_AIR = 180, FX_TREANT = 181, FX_ECLIPSION = 182, FX_TAGGAWAG = 183, FX_EPIC_EGG = 184,
+                    FX_SQUIRREL = 185, FX_TOMB_DIVER = 186, FX_ARFUS = 187, FX_BABY_YSHAARJ = 188, FX_SOULKEEPER = 189,
+                    FX_SANDY = 190, FX_MOOSE = 191, FX_CTHRAX = 192 };
 // effects carried by enchantments on a minion (bit mask)
 enum Ench : int { E_ADMIRATION = 1, E_JAWS = 2, E_DEFSAC = 4, E_HOSTILITY = 8, E_OFFSAC = 16, E_RESIST = 32, E_TRANSC = 64,
                   E_INVULN = 128, E_GOLEM = 256, E_WORSHIP = 512, E_DOPPEL = 1024, E_PERSIST = 2048,
@@ -134,6 +142,8 @@ static int SNAKE_CARD = -1, COBRA_CARD = -1;
 static int CONVERTER_CARDS[2] = {-1, -1};  // Faceless Converter (normal, golden)
 static int IMP_CARD = -1, SKELETON_CARD = -1, EARTH_CARD = -1, MSCOUT_CARD = -1;  // Timewarped Icky Imp / Caretaker tokens
 static int AUTOMATON_CARDS[2] = {-1, -1};
+static std::vector<int> POOL_BC;      // supported Battlecry minions (Brann's Epic Egg)
+static std::vector<int> GOLDEN_OF;    // card index -> its golden version (-1: none)
 static std::vector<int> POOL_TIER[8];  // supported pool minions per Tier (Sneed's Replicate, Timewarped Festergut)
 static int INTERCEPTOR_CARDS[2] = {-1, -1};  // Auto Assembler module Deathrattle
 static int TENTACLE_AB_CARD = -1, NIGHTMARE_CARDS[2] = {-1, -1}, SKELETON_TOKEN = -1;  // Underrot Infestor tentacle, Timewarped Nightmare, Unholy Ritual skeleton
@@ -212,14 +222,16 @@ struct Side {
   int handN = 0;               // cards in hand (max 10)
   int automN = 0;              // Ancestral Automatons summoned this game (each new one has +3/+2 per other)
   int elemPlayed = 0;          // Elementals played this game (Flourishing Frostling stats)
+  int mechDead = 0;            // friendly Mechs that died this combat (Elementium Squirrel Bomb)
+  int eclUsed = 0;             // Eclipsion Illidari: attacks made Immune so far
   int ekDead = 0;              // friendly Eternal Knights that died this game (new Knights have +sd1/+sd2 each)
   bool tentacleDone = false;
   bool teronPending = false; Minion teronCopy{};
   Minion ferment[3]; int nFerment = 0;
-  int pool[256]; int nPool = 0;
-  int poolU[256]; int nPoolU = 0;
-  int poolDr[256]; int nPoolDr = 0;
-  int poolPir[256]; int nPoolPir = 0;  // random Pirates (Timewarped Tide Razor)  // random Deathrattle minions (Ghastcoiler)
+  int nPool = 0;
+  int nPoolU = 0;
+  int nPoolDr = 0;
+  int nPoolPir = 0;  // random Pirates (Timewarped Tide Razor)  // random Deathrattle minions (Ghastcoiler)
   int handSumA = 0, handSumH = 0, handMaxA = 0;  // visible minions in hand (Choral Mrrrglr, Costume Enthusiast)  // random Undead (Deathly Striker)
   struct Got { int owner, card; } got[16]; int nGot = 0;  // cards a Deathly Striker got this combat
   struct Salv { int owner; Minion m; } salv[8]; int nSalv = 0;  // Stitched Salvager: copies of the minions it destroyed  // Embrace Your Rage: minions of your Tier it may summon  // Soul Fermenter: copies to resummon after your last minion dies  // Rapid Reanimation: exact copy to resummon when there is space
@@ -262,8 +274,17 @@ struct Rng {
 
 struct Dead { Minion m; int ifr; int order; };
 
+// read-only random-pick pools per initial board (filled by parseInput; kept out of Side so a simulation does not copy them)
+struct SidePools { int pool[256], poolU[256], poolDr[256], poolPir[256]; };
+static SidePools POOLS[4];
+
 struct Combat {
   Side sd[2];
+  const Side *init4 = nullptr;  // the four initial boards (Duos: a minion's teammate is init4[cur ^ 2])
+  int cur[2] = {0, 1};          // which initial board each side is fighting with
+  int mateDeityA[2] = {0, 0}, mateDeityH[2] = {0, 0};  // team Deity buffs for the teammate still to enter
+  int socMask = 3;  // sides whose Start of Combat runs (Duos: only the board entering mid-combat)
+  const Side *mate[2] = {nullptr, nullptr};  // Duos: the teammate's board, still to enter (null: none / entered)
   Rng &rng;
   int nextUid = 1000;
   int curAttacker = -1;   // uid of the minion currently attacking
@@ -355,6 +376,10 @@ struct Combat {
       if (i == pos || k.dead) continue;
       int fx = def(k).effect;
       Minion &t = b.m[pos];
+      if (fx == FX_BABY_YSHAARJ && def(t).tier == b.heroTier) {  // a minion of your Tier summoned: your minions +1/+1 (golden +2/+2)
+        int v = std::max(1, def(k).p1);
+        for (int j = 0; j < b.n; j++) if (!b.m[j].dead) { b.m[j].atk += v; b.m[j].hp += v; b.m[j].maxHp += v; }
+      }
       if (fx == FX_TW_JUNGLEKING && CARDS[t.card].beast) { t.atk += sdv(k, 1); t.hp += sdv(k, 2); t.maxHp += sdv(k, 2); }
       if (fx == FX_TW_TAMUZO) { int m = def(k).p1 >= 2 ? 3 : 2; t.atk *= m; t.hp *= m; t.maxHp *= m; }
       if (fx == FX_TW_EMBALMER && k.av < sdv(k, 1)) { k.av++; t.flags |= REBORN; }
@@ -593,7 +618,6 @@ struct Combat {
     Side &b = sd[s];
     if (dead.ha > 1) return 1;
     int right = pos + 1;
-    while (right < b.n && b.m[right].phase == phaseNo && b.m[right].uid != b.m[pos].uid && false) right++;
     return right < b.n ? b.m[right].ha : 0;
   }
 
@@ -602,6 +626,32 @@ struct Combat {
     Side &b = sd[s];
     for (int i = 0; i < b.n; i++) if (b.m[i].isDeity && !b.m[i].dead) { b.m[i].atk += a; b.m[i].hp += h; b.m[i].maxHp += h; break; }
     if (b.deity.has) { b.deity.atk += a; b.deity.hp += h; }
+  }
+
+  // Duos: the teammate's board as it was at the start of combat (null: none)
+  const Side *teammate(int s) {
+    if (!init4) return nullptr;
+    const Side &t = init4[cur[s] ^ 2];
+    return t.heroHp > 0 ? &t : nullptr;
+  }
+  // "Give your team's Deities +a/+h" (C'Thrax Wrecker)
+  void teamDeity(int s, const Minion &x) {
+    int a = sdv(x, 1), h = sdv(x, 2);
+    buffDeity(s, a, h);
+    if (mate[s]) { mateDeityA[s] += a; mateDeityH[s] += h; }
+  }
+  // make a minion Golden: the golden card, plus the base stats once more
+  void makeGolden(Minion &x) {
+    if (CARDS[x.card].golden || x.card >= (int)GOLDEN_OF.size() || GOLDEN_OF[x.card] < 0) return;
+    const CardDef &c = CARDS[x.card];
+    x.atk += c.baseAtk; x.hp += c.baseHp; x.maxHp += c.baseHp;
+    x.card = GOLDEN_OF[x.card];
+    x.flags |= CARDS[x.card].baseFlags;
+  }
+  // copy of a teammate's minion (Sandy, Magnanimoose)
+  Minion copyOf(const Minion &m) {
+    Minion c = m; c.uid = nextUid++; c.dead = false; c.imm = false; c.ha = 0; c.killer = -1; c.av = 0;
+    return c;
   }
 
   int deathrattleTriggers(int s) {
@@ -621,7 +671,7 @@ struct Combat {
     for (int k = 0; k < count; k++) {
       Minion x = fresh(token, atk, std::max(1, hp));
       int pos = insertAt(s, d.ifr, x);
-      if (pos < 0) return;
+      if (pos < 0) continue;  // board full: each further summon still counts as an excess one (Catacomb Crasher, Abomination)
       sd[s].m[pos].ha = spawnAttackState(s, pos, d.m);
       shiftLeftDead(s, d.order, 1);
       TR("summon side %d %s %d/%d\n", s, nm(x), x.atk, x.hp);
@@ -652,18 +702,19 @@ struct Combat {
       if (nb) damage(o.m[cand[rng.below(nb)]], b.m[ai].atk * std::max(1, def(b.m[ai]).p1), nullptr);
     }
     bool rallyAttacker = ai >= 0 && def(b.m[ai]).rally;
-    for (int i = 0; i < b.n; i++) {
-      const Minion &x = b.m[i];
-      if (x.uid == attackerUid) continue;
+    int uids[MAX_BOARD], nu = 0;  // snapshot: Deathrattle tokens inserted below shift the board
+    for (int i = 0; i < b.n; i++) if (b.m[i].uid != attackerUid) uids[nu++] = b.m[i].uid;
+    for (int k = 0; k < nu; k++) {
+      int xi = indexOf(s, uids[k]);
+      if (xi < 0) continue;
+      const Minion x = b.m[xi];
       if (def(x).effect == FX_SCORPID) buffBeetles(s, x.sd3, x.sd4);
       if (def(x).effect == FX_DEATHSTRIDER && rallyAttacker) {
         for (int loop = 0; loop < std::max(1, def(x).p1); loop++) {
           int t = -1;
           for (int k = 0; k < b.n; k++) if (!b.m[k].dead && b.m[k].hp > 0 && hasAnyDeathrattle(s, b.m[k])) { t = k; break; }
           if (t < 0) break;
-          Dead d{b.m[t], b.n - 1 - t, 1000};
-          phaseDeadN[s] = 0;
-          allDeathrattles(s, d);
+          triggerDeathrattles(s, b.m[t].uid);
         }
       }
     }
@@ -730,9 +781,17 @@ struct Combat {
 
   void playGems(int s, Minion &t, int q) {
     if (q <= 0) return;
-    int a = (1 + sd[s].gemA), h = (1 + sd[s].gemH);
     for (int k = 0; k < q; k++) {
+      int a = (1 + sd[s].gemA), h = (1 + sd[s].gemH);
       t.atk += a; t.hp += h; t.maxHp += h; t.gemsA += a; t.gemsH += h;
+      // Tenacious Thorn-witch: Mission (sd1 spells left) — then your Blood Gems give an extra +sd3/+sd4 this game
+      if (def(t).effect == FX_THORNWITCH && t.sd1 > 0 && --t.sd1 == 0) { sd[s].gemA += t.sd3; sd[s].gemH += t.sd4; }
+      // Elder Moonbeast: whenever you cast a spell on this, your Beasts +sd1/+sd2 this game (wherever they are)
+      if (def(t).effect == FX_MOONBEAST) {
+        Side &b = sd[s]; int ba = sdv(t, 1), bh = sdv(t, 2);
+        b.beastAtk += ba; b.beastHp += bh;
+        for (int i = 0; i < b.n; i++) if (!b.m[i].dead && CARDS[b.m[i].card].beast) { b.m[i].atk += ba; b.m[i].hp += bh; b.m[i].maxHp += bh; }
+      }
       if (def(t).effect == FX_ROOGUG) {  // plays Blood Gems on a different friendly minion (not another Roogug)
         Side &b = sd[s];
         int cand[MAX_BOARD], nc = 0;
@@ -748,6 +807,7 @@ struct Combat {
       Side &b = sd[s];
       const CardDef &c = def(att);
       if (c.effect == FX_GEMS_SELF) playGems(s, att, c.p1);
+      if (c.effect == FX_CTHRAX) teamDeity(s, att);  // Rally: your team's Deities +sd1/+sd2
       if (c.effect == FX_VINEWEAVER) playGems(s, att, att.sd1);
       if (c.effect == FX_REFINER) { b.gemA += c.p1; b.gemH += c.p1; }
       if (c.effect == FX_BROODMOTHER) { att.flags |= DS; att.dsc = std::max(1, att.dsc); }
@@ -824,9 +884,10 @@ struct Combat {
     if (def(att).effect == FX_SCORPID) buffBeetles(s, att.sd3, att.sd4);
     if (def(att).effect == FX_TW_NESTSWARMER) { Minion src = att; nestSwarmer(s, src, nullptr, src.uid); return; }
     if (def(att).effect == FX_MACAW) {  // Rally: trigger your left-most Deathrattle except its own (golden twice)
-      for (int t = 0; t < std::max(1, def(att).p1); t++) {
+      int myUid = att.uid, times = std::max(1, def(att).p1);  // att may point at another minion once tokens are inserted
+      for (int t = 0; t < times; t++) {
         int u = -1;
-        for (int i = 0; i < sd[s].n; i++) if (!sd[s].m[i].dead && sd[s].m[i].uid != att.uid && hasAnyDeathrattle(s, sd[s].m[i])) { u = sd[s].m[i].uid; break; }
+        for (int i = 0; i < sd[s].n; i++) if (!sd[s].m[i].dead && sd[s].m[i].uid != myUid && hasAnyDeathrattle(s, sd[s].m[i])) { u = sd[s].m[i].uid; break; }
         if (u < 0) break;
         triggerDeathrattles(s, u);
       }
@@ -873,6 +934,12 @@ struct Combat {
     int di = indexOf(ds, defUid);
     if (di < 0) return;
     int fx = def(b.m[di]).effect, m = std::max(1, def(b.m[di]).p1);
+    if (b.m[di].flags & TAUNT)  // Wandering Treant: a friendly Taunt minion is attacked -> your minions +1/+1 (golden +2/+2)
+      for (int g = 0; g < b.n; g++) {
+        if (b.m[g].dead || def(b.m[g]).effect != FX_TREANT) continue;
+        int v = std::max(1, def(b.m[g]).p1);
+        for (int i = 0; i < b.n; i++) if (!b.m[i].dead) { b.m[i].atk += v; b.m[i].hp += v; b.m[i].maxHp += v; atkGained(b.m[i], v); }
+      }
     if (fx == FX_NAPPER) addToHand(ds, m);
     if (fx == FX_DEFENSE_MECH) {  // give a different (golden: 2 different) friendly minion(s) Divine Shield
       int cand[MAX_BOARD], nc = 0;
@@ -923,7 +990,8 @@ struct Combat {
         || fx == FX_TW_DRAGONLING || fx == FX_TW_RAGNAROS || fx == FX_TW_REDWHELP || fx == FX_TW_CHAMELEON || fx == FX_TW_MRRRGLR
         || fx == FX_TW_IMMORTAL || fx == FX_TW_WHIRLOTRON || fx == FX_TW_HAWKSTRIDER || fx == FX_TW_STONEDRAKE || fx == FX_TW_HAG || fx == FX_TW_MYTHRAX
         || fx == FX_BUBBLEBOT || fx == FX_EYE_GORATH || fx == FX_MANTID || fx == FX_EVOKER
-        || (fx == FX_BATTLECRUISER && x.sd1 > 0) || fx == FX_ZERGLING || fx == FX_ULTRALISK;
+        || (fx == FX_BATTLECRUISER && x.sd1 > 0) || fx == FX_ZERGLING || fx == FX_ULTRALISK
+        || fx == FX_TAGGAWAG || fx == FX_SANDY;
   }
 
   // Timewarped Start of Combat effects; returns true when the minion is gone
@@ -1089,8 +1157,8 @@ struct Combat {
         if (lo >= 0) b.m[lo].ench |= E_FRAGRANT;
         break;
       }
-      case HP_WAX:
-        if (h.used) {
+      case HP_WAX:  // Queen Wagtoggle's Wax Warband: passive Start of Combat (never "used"); p3 = the current +X/+X
+        {
           int v = h.p3 > 0 ? h.p3 : 1;
           for (int bit = 1; bit <= K_MECH; bit <<= 1) {
             if (!(bit & (K_BEAST | K_DRAGON | K_QUILBOAR | K_MURLOC | K_UNDEAD | K_ELEMENTAL | K_NAGA | K_DEMON | K_PIRATE | K_MECH | K_ABERRATION))) continue;
@@ -1120,6 +1188,40 @@ struct Combat {
     int i = indexOf(s, uid);
     if (i < 0) return;
     Side &b = sd[s];
+    if (def(b.m[i]).effect == FX_SANDY) {  // transform into a copy (golden: golden copy) of the teammate's highest-Health minion
+      const Side *t = teammate(s);
+      if (!t || !t->n) return;
+      int best = -1, nb = 0;
+      for (int j = 0; j < t->n; j++) {
+        if (best < 0 || t->m[j].hp > t->m[best].hp) { best = j; nb = 1; }
+        else if (t->m[j].hp == t->m[best].hp && rng.below(++nb) == 0) best = j;
+      }
+      bool gold = def(b.m[i]).p1 >= 2;
+      int ha = b.m[i].ha;
+      b.m[i] = copyOf(t->m[best]); b.m[i].ha = ha;
+      if (gold) makeGolden(b.m[i]);
+      return;
+    }
+    if (def(b.m[i]).effect == FX_TAGGAWAG) {  // 4 minions of different types: gain the highest Attack and Health (golden x2)
+      // types matched one per minion (a minion of several types covers one of them)
+      int match[16]; for (int &x : match) x = -1;
+      std::function<bool(int, unsigned &)> aug = [&](int mi, unsigned &seen) {
+        unsigned ty = CARDS[b.m[mi].card].types;
+        for (int t = 0; t < 16; t++) if ((ty >> t & 1) && !(seen >> t & 1)) {
+          seen |= 1u << t;
+          if (match[t] < 0 || aug(match[t], seen)) { match[t] = mi; return true; }
+        }
+        return false;
+      };
+      int nt = 0;
+      for (int j = 0; j < b.n; j++) if (!b.m[j].dead) { unsigned seen = 0; if (aug(j, seen)) nt++; }
+      if (nt < 4) return;
+      int ha = 0, hh = 0;
+      for (int j = 0; j < b.n; j++) if (!b.m[j].dead) { ha = std::max(ha, b.m[j].atk); hh = std::max(hh, b.m[j].hp); }
+      int m = std::max(1, def(b.m[i]).p1);
+      b.m[i].atk += ha * m; b.m[i].hp += hh * m; b.m[i].maxHp += hh * m;
+      return;
+    }
     if (def(b.m[i]).effect == FX_BROODMOTHER) {  // attack immediately (attack order is left as it was)
       int keep = b.m[i].ha;
       for (int k = 0; k < std::max(1, def(b.m[i]).p1); k++) {
@@ -1226,11 +1328,7 @@ struct Combat {
       insertAt(s, b.n - 1 - i, c, false);  // a copy already carries the aura
       i = indexOf(s, uid);
     }
-    if (b.m[i].ench & E_JAWS) {
-      Dead d{b.m[i], b.n - 1 - i, 1000};
-      phaseDeadN[s] = 0;
-      allDeathrattles(s, d);
-    }
+    if (b.m[i].ench & E_JAWS) triggerDeathrattles(s, uid);
     processDeaths();
   }
 
@@ -1330,6 +1428,7 @@ struct Combat {
     int n0 = sd[0].n, n1 = sd[1].n;
     // trinkets
     for (int s = 0; s < 2; s++) {
+      if (!(socMask >> s & 1)) continue;
       Side &b = sd[s];
       for (int k = 0; k < b.nTrk; k++) {
         const Side::Trinket &t = b.trk[k];
@@ -1400,11 +1499,7 @@ struct Combat {
         int uids[MAX_BOARD], nu = 0;
         for (int i = 0; i < b.n; i++) uids[nu++] = b.m[i].uid;
         for (int k = 0; k < nu; k++) {
-          int i = indexOf(s, uids[k]);
-          if (i < 0 || b.m[i].dead || !hasAnyDeathrattle(s, b.m[i])) continue;
-          Dead d{b.m[i], b.n - 1 - i, 1000};
-          phaseDeadN[s] = 0;
-          allDeathrattles(s, d);
+          triggerDeathrattles(s, uids[k]);
         }
       }
     }
@@ -1413,12 +1508,13 @@ struct Combat {
     int first = rng.below(2);
     for (int t = 0; t < 2; t++) {
       int s = t == 0 ? first : 1 - first;
+      if (!(socMask >> s & 1)) continue;
       Side &b = sd[s];
       if (b.heroFx == HP_FIRE_INVOCATION && b.heroUsed) {
         for (int i = 0; i < b.n; i++) if (!b.m[i].dead && b.m[i].hp > 0) { b.m[i].atk *= 2; break; }
       }
       if (b.heroFx == HP_EMBRACE && b.nPool > 0 && b.n < MAX_BOARD) {  // summon a random minion of your Tier (on the right)
-        int c = b.pool[rng.below(b.nPool)];
+        int c = POOLS[cur[s]].pool[rng.below(b.nPool)];
         insertAt(s, 0, fresh(c, CARDS[c].baseAtk, std::max(1, CARDS[c].baseHp)));
       }
       for (int k = 0; k < b.nHx; k++) heroSoc(s, b.hx[k]);
@@ -1432,6 +1528,7 @@ struct Combat {
     }
     for (int t = 0; t < 2; t++) {  // Start of Combat Tavern spells waiting as secrets: 11 Upper Hand, 12 Sharing is Caring, 13 Brood of Nozdormu
       int s = t == 0 ? first : 1 - first;
+      if (!(socMask >> s & 1)) continue;
       Side &b = sd[s], &o = sd[1 - s];
       for (int q = 0; q < b.nSecrets; q++) {
         int code = b.secrets[q];
@@ -1461,6 +1558,7 @@ struct Combat {
     first = rng.below(2);
     for (int t = 0; t < 2; t++) {
       int s = t == 0 ? first : 1 - first;
+      if (!(socMask >> s & 1)) continue;
       Side &b = sd[s];
       if (b.heroFx != HP_WINGMEN || b.n == 0 || sd[1 - s].n == 0) continue;
       forced = true;
@@ -1479,7 +1577,7 @@ struct Combat {
     processDeaths();
     // minions in hand first (Flighty Scout), alternating sides starting with the first attacker
     {
-      int hp_[2] = {0, 0}, side = attacker;
+      int hp_[2] = {socMask & 1 ? 0 : sd[0].nHandSoc, socMask & 2 ? 0 : sd[1].nHandSoc}, side = attacker;
       while (hp_[0] < sd[0].nHandSoc || hp_[1] < sd[1].nHandSoc) {
         if (hp_[side] >= sd[side].nHandSoc) { side = 1 - side; continue; }
         const Side::HandSoc &h = sd[side].handSoc[hp_[side]++];
@@ -1493,7 +1591,7 @@ struct Combat {
     }
     // minions: alternate sides starting with the first attacker, left to right; minions without SoC take no turn
     int q[2][MAX_BOARD], nq[2] = {0, 0}, pos[2] = {0, 0};
-    for (int s = 0; s < 2; s++) for (int i = 0; i < sd[s].n; i++) q[s][nq[s]++] = sd[s].m[i].uid;
+    for (int s = 0; s < 2; s++) if (socMask >> s & 1) for (int i = 0; i < sd[s].n; i++) q[s][nq[s]++] = sd[s].m[i].uid;
     int side = attacker;
     while (pos[0] < nq[0] || pos[1] < nq[1]) {
       if (pos[side] >= nq[side]) { side = 1 - side; continue; }
@@ -1543,6 +1641,7 @@ struct Combat {
         || fx == FX_TW_TIDERAZOR || fx == FX_TW_NESTSWARMER || fx == FX_TW_SCOURFIN || fx == FX_TW_BASSGILL || fx == FX_TW_WARGHOUL
         || fx == FX_LAND_UPHEAVER || fx == FX_INFESTOR || fx == FX_REPLICATOR || fx == FX_SERGEANT || fx == FX_PHALANX || fx == FX_SPAWN_NZOTH
         || fx == FX_NIGHTMARE || fx == FX_NZOTH || fx == FX_KANGOR || fx == FX_PRICKLY || fx == FX_TW_GOLDRINN
+        || fx == FX_SPIRIT_AIR || fx == FX_EPIC_EGG || fx == FX_SQUIRREL || fx == FX_TOMB_DIVER || fx == FX_SOULKEEPER || fx == FX_MOOSE || fx == FX_CTHRAX
         || fx == FX_BATTLECRUISER || fx == FX_BANELING || fx == FX_SHREDDER || fx == FX_FESTERGUT || fx == FX_NELLIE;
   }
 
@@ -1685,6 +1784,62 @@ struct Combat {
       int m = std::max(1, c.p1);
       auto buff = [&](Minion &x, int a, int h) { x.atk += a; x.hp += h; x.maxHp += h; atkGained(x, a); };
       switch (c.effect) {
+        case FX_SPIRIT_AIR:  // a random friendly minion (preferring one without Divine Shield, then Taunt, then Windfury) gets all three
+          for (int r = 0; r < m; r++) {
+            int cand[MAX_BOARD], nc = 0;
+            for (uint32_t kw : {(uint32_t)DS, (uint32_t)TAUNT, (uint32_t)WINDFURY}) {
+              for (int i = 0; i < b.n; i++) if (!b.m[i].dead && b.m[i].hp > 0 && !(b.m[i].flags & kw)) cand[nc++] = i;
+              if (nc) break;
+            }
+            if (!nc) break;
+            Minion &x = b.m[cand[rng.below(nc)]];
+            gainKw(s, x, DS); gainKw(s, x, TAUNT); gainKw(s, x, WINDFURY);
+          }
+          return;
+        case FX_EPIC_EGG:  // summon and get random Battlecry minion(s)
+          for (int r = 0; r < m && !POOL_BC.empty(); r++) {
+            int k = POOL_BC[rng.below((int)POOL_BC.size())];
+            addToHand(s, 1);
+            summonAt(s, d, k, 1, CARDS[k].baseAtk, CARDS[k].baseHp);
+          }
+          return;
+        case FX_SOULKEEPER:  // summon 2 (golden 4) random Undead
+          for (int r = 0; r < 2 * m && b.nPoolU; r++) {
+            int k = POOLS[cur[s]].poolU[rng.below(b.nPoolU)];
+            summonAt(s, d, k, 1, CARDS[k].baseAtk, CARDS[k].baseHp);
+          }
+          return;
+        case FX_SQUIRREL: {  // 4 (golden 8) damage to a random enemy minion for each friendly Mech that died this combat
+          Side &o = sd[1 - s];
+          for (int r = 0; r < b.mechDead; r++) {
+            int cand[MAX_BOARD], nc = 0;
+            for (int k = 0; k < o.n; k++) if (!o.m[k].dead && o.m[k].hp > 0) cand[nc++] = k;
+            if (!nc) break;
+            damage(o.m[cand[rng.below(nc)]], 4 * m, nullptr);
+          }
+          return;
+        }
+        case FX_TOMB_DIVER:  // make your right-most minion (golden: 2) Golden
+          for (int i = b.n - 1, r = 0; i >= 0 && r < m; i--) if (!b.m[i].dead && b.m[i].hp > 0) { makeGolden(b.m[i]); r++; }
+          return;
+        case FX_CTHRAX:
+          teamDeity(s, d.m);
+          return;
+        case FX_MOOSE: {  // copies of (golden: 2) minions from the teammate's warband with 1 Health
+          const Side *t = teammate(s);
+          if (!t) return;
+          int cand[MAX_BOARD], nc = 0;
+          for (int j = 0; j < t->n; j++) if (CARDS[t->m[j].card].effect != FX_MOOSE) cand[nc++] = j;
+          for (int r = 0; r < m && nc; r++) {
+            int q = rng.below(nc), j = cand[q]; cand[q] = cand[--nc];
+            Minion x = copyOf(t->m[j]); x.hp = 1; x.maxHp = 1;
+            int pos = insertAt(s, d.ifr, x);
+            if (pos < 0) break;
+            b.m[pos].ha = spawnAttackState(s, pos, d.m);
+            shiftLeftDead(s, d.order, 1);
+          }
+          return;
+        }
         case FX_LAND_UPHEAVER: {  // your Elementals +sd1/+sd2 (golden twice)
           int a = sdv(d.m, 1) * m, h = sdv(d.m, 2) * m;
           for (int i = 0; i < b.n; i++) if (!b.m[i].dead && CARDS[b.m[i].card].elemental) buff(b.m[i], a, h);
@@ -1759,7 +1914,7 @@ struct Combat {
         }
         case FX_NELLIE:  // summon (and get) the Pirate(s) crewing the ship: unknown, a random Pirate (approximation)
           for (int r = 0; r < m && b.nPoolPir; r++) {
-            int c = b.poolPir[rng.below(b.nPoolPir)];
+            int c = POOLS[cur[s]].poolPir[rng.below(b.nPoolPir)];
             addToHand(s, 1);
             summonAt(s, d, c, 1, CARDS[c].baseAtk, CARDS[c].baseHp);
           }
@@ -1773,7 +1928,7 @@ struct Combat {
               Minion x = fresh(TENTACLE_AB_CARD, d.m.atk, 1);
               x.flags &= ~TAUNT; x.iflags = x.flags;
               int pos = insertAt(s, d.ifr, x);
-              if (pos < 0) break;
+              if (pos < 0) continue;
               b.m[pos].ha = spawnAttackState(s, pos, d.m);
               shiftLeftDead(s, d.order, 1);
             }
@@ -1827,7 +1982,7 @@ struct Combat {
       Side &b = sd[s];
       int n = d.m.sd1 ? d.m.sd1 : 4 * std::max(1, c.p1);
       for (int k = 0; k < n && b.nPoolPir; k++) {
-        int cc = b.poolPir[rng.below(b.nPoolPir)];
+        int cc = POOLS[cur[s]].poolPir[rng.below(b.nPoolPir)];
         addToHand(s, 1);
         Minion x = fresh(cc, CARDS[cc].baseAtk, std::max(1, CARDS[cc].baseHp));
         int pos = insertAt(s, d.ifr, x);
@@ -1868,12 +2023,7 @@ struct Combat {
       int pick[2], np = 0;
       if (c.p1 >= 2) { for (int k = 0; k < nn; k++) pick[np++] = nb[k]; } else pick[np++] = nb[rng.below(nn)];
       for (int k = 0; k < np; k++) {
-        int i = indexOf(s, pick[k]);
-        if (i < 0) continue;
-        Dead x{b.m[i], b.n - 1 - i, 1000};
-        int keep = phaseDeadN[s]; phaseDeadN[s] = 0;
-        allDeathrattles(s, x);
-        phaseDeadN[s] = keep;
+        triggerDeathrattles(s, pick[k]);
       }
       return;
     }
@@ -1897,11 +2047,11 @@ struct Combat {
       Side &b = sd[s];
       int n = d.m.sd1 ? d.m.sd1 : 2 * std::max(1, c.p1);
       for (int k = 0; k < n && b.nPoolDr; k++) {
-        int cc = b.poolDr[rng.below(b.nPoolDr)];
+        int cc = POOLS[cur[s]].poolDr[rng.below(b.nPoolDr)];
         int a = CARDS[cc].baseAtk, h = CARDS[cc].baseHp; tokenBonus(s, cc, a, h);
         Minion x = fresh(cc, a, std::max(1, h));
         int pos = insertAt(s, d.ifr, x);
-        if (pos < 0) break;
+        if (pos < 0) continue;
         b.m[pos].ha = spawnAttackState(s, pos, d.m);
         shiftLeftDead(s, d.order, 1);
       }
@@ -2009,7 +2159,7 @@ struct Combat {
         if (r.deity || !CARDS[r.card].aberration) continue;
         Minion x = fresh(r.card, r.atk, std::max(1, r.maxHp));
         int pos = insertAt(s, d.ifr, x);
-        if (pos < 0) break;
+        if (pos < 0) continue;
         b.m[pos].ha = spawnAttackState(s, pos, d.m);
         shiftLeftDead(s, d.order, 1);
         done++;
@@ -2047,7 +2197,7 @@ struct Combat {
           Minion x = fresh(BEETLE_CARD, t.v[0] + b.beetleA, std::max(1, t.v[1] + b.beetleH));
           x.flags |= TAUNT;
           int pos = insertAt(s, d.ifr, x);
-          if (pos < 0) break;
+          if (pos < 0) continue;
           b.m[pos].ha = spawnAttackState(s, pos, d.m);
           shiftLeftDead(s, d.order, 1);
         }
@@ -2077,7 +2227,7 @@ struct Combat {
         x.av = 0;
         for (int k = 0; k < std::max(1, def(x).p1) && b.nPoolU > 0 && b.nGot < 16; k++) {
           if (b.handN >= 10) break;
-          b.got[b.nGot++] = {x.uid, b.poolU[rng.below(b.nPoolU)]};
+          b.got[b.nGot++] = {x.uid, POOLS[cur[s]].poolU[rng.below(b.nPoolU)]};
           addToHand(s, 1);
         }
         continue;
@@ -2300,6 +2450,7 @@ struct Combat {
             x.sd4++; x.atk += dead[s][k].m.atk; x.hp += dead[s][k].m.maxHp; x.maxHp += dead[s][k].m.maxHp;
           }
         }
+        for (int k = 0; k < nd[s]; k++) if (CARDS[dead[s][k].m.card].mech) sd[s].mechDead++;
         for (int k = 0; k < nd[s]; k++) deathrattle(s, dead[s][k]);
         fishRemember(s, dead[s], nd[s]);
         for (int k = 0; k < nd[s]; k++) avenge(s, dead[s][k]);
@@ -2351,6 +2502,7 @@ struct Combat {
               if (i == pos || x.dead) continue;
               if (def(x).effect == FX_JELLY || def(x).effect == FX_BANSHEE) { x.atk += x.sd1; x.hp += x.sd2; x.maxHp += x.sd2; }
               if (def(x).effect == FX_BANSHEE) { x.flags |= DS; x.dsc = std::max(1, x.dsc); }
+              if (def(x).effect == FX_ARFUS) { int v = x.atk * std::max(1, def(x).p1); sd[s].m[pos].atk += v; atkGained(sd[s].m[pos], v); }  // Arfus
             }
             int ra = sd[s].m[pos].atk;
             for (int i = 0; i < sd[s].n; i++) {  // Snazzy Phantom: right-most Undead +A/+A (A = the reborn minion's Attack, golden x2)
@@ -2432,6 +2584,12 @@ struct Combat {
         }
       }
       Minion &att2 = a.m[idx];
+      bool eclImm = false;  // Eclipsion Illidari: your first (golden: two) attacking minion(s) Immune while attacking
+      {
+        int ch = 0;
+        for (int g = 0; g < a.n; g++) if (!a.m[g].dead && def(a.m[g]).effect == FX_ECLIPSION) ch = std::max(ch, std::max(1, def(a.m[g]).p1));
+        if (a.eclUsed < ch) { a.eclUsed++; eclImm = true; }
+      }
       if (CARDS[att2.card].effect == FX_STRAIGHT_SHOT) {  // Rally: remove Reborn and Taunt from the target
         int tj = ti < d.n ? ti : -1;
         if (tj >= 0) d.m[tj].flags &= ~(REBORN | TAUNT);
@@ -2474,7 +2632,7 @@ struct Combat {
         if (ti + 1 < d.n) damage(d.m[ti + 1], aAtk, &att2);
       }
       bool attHadDs = (att2.flags & DS) != 0;
-      if (!(att2.ench & E_INVULN) && CARDS[att2.card].effect != FX_VIPER) damage(att2, dAtk, &def);  // Invulnerability / Viper: Immune while attacking  // Invulnerability: Immune while attacking
+      if (!(att2.ench & E_INVULN) && !eclImm && CARDS[att2.card].effect != FX_VIPER) damage(att2, dAtk, &def);  // Invulnerability / Viper: Immune while attacking  // Invulnerability: Immune while attacking
       if (CARDS[att2.card].demon && aAtk > 0) hellcaller(s, att2.uid);
       if (CARDS[def.card].demon && dAtk > 0 && !attHadDs) hellcaller(1 - s, def.uid);
       bool quil = CARDS[att2.card].quilboar;
@@ -2485,6 +2643,20 @@ struct Combat {
     }
     curAttacker = prevAttacker;
     return true;
+  }
+
+  void enterMate(int k) {
+    sd[k] = *mate[k]; mate[k] = nullptr; cur[k] = k + 2;
+    if (sd[k].deity.has) { sd[k].deity.atk += mateDeityA[k]; sd[k].deity.hp += mateDeityH[k]; }
+    TR("side %d: teammate enters (%d minions)\n", k, sd[k].n);
+    dump("mate");
+  }
+
+  // Duos: the boards that entered get their Start of Combat; then the side with more minions attacks first
+  int afterEntry(int mask) {
+    int a = sd[0].n > sd[1].n ? 0 : sd[1].n > sd[0].n ? 1 : rng.below(2);
+    socMask = mask; startOfCombat(a); socMask = 3;
+    return a;
   }
 
   void attack(int s, int ai) {
@@ -2503,10 +2675,24 @@ struct Combat {
     else s = rng.below(2);
     startOfCombat(s);
     for (int step = 0; step < 4000; step++) {
-      if (sd[0].n == 0 || sd[1].n == 0) break;
+      if (sd[0].n == 0 || sd[1].n == 0) {
+        // Duos: an emptied board is replaced by the teammate's (as in the game)
+        int mask = 0;
+        for (int k = 0; k < 2; k++) if (sd[k].n == 0 && mate[k]) { enterMate(k); mask |= 1 << k; }
+        if (!mask || sd[0].n == 0 || sd[1].n == 0) break;
+        s = afterEntry(mask);
+        continue;
+      }
       int ai = findAttacker(sd[s], true);
       if (ai < 0) {
-        if (findAttacker(sd[1 - s], false) < 0) break;
+        if (findAttacker(sd[1 - s], false) < 0) {
+          // stalemate: in Duos both boards are cleared and the teammates come in
+          if (!mate[0] && !mate[1]) break;
+          int mask = 0;
+          for (int k = 0; k < 2; k++) { sd[k].n = 0; if (mate[k]) { enterMate(k); mask |= 1 << k; } }
+          if (sd[0].n && sd[1].n) s = afterEntry(mask);
+          continue;
+        }
         s = 1 - s;
         continue;
       }
@@ -2518,6 +2704,8 @@ struct Combat {
     int w = sd[0].n ? 0 : 1;
     int dmg = sd[w].heroTier;
     for (int i = 0; i < sd[w].n; i++) dmg += def(sd[w].m[i]).tier;
+    if (mate[w])  // Duos: the teammate's board that did not fight counts too (up to 7 minions in all)
+      for (int i = 0; i < mate[w]->n && sd[w].n + i < 7; i++) dmg += CARDS[mate[w]->m[i].card].tier;
     if (DAMAGE_CAP > 0) dmg = std::min(dmg, DAMAGE_CAP);
     return w == 0 ? dmg : -dmg;
   }
@@ -2531,15 +2719,19 @@ struct Totals {
 struct RunParams { long long maxSims = 100000; int threads = 4; int timeMs = 5000; uint64_t seed = 0; };
 
 // read the protocol (up to and including RUN); returns 0, or 2 on bad input (message in `err`)
-static int parseInput(std::istream &is, Side init[2], RunParams &rp, std::string &err) {
+static int parseInput(std::istream &is, Side init[4], RunParams &rp, std::string &err) {
   std::string line;
-  int uid = 1;
+  int uid = 1, maxRef = -1;
+  bool ran = false, negRef = false;
+  auto ref = [&](int c) { if (c < 0) negRef = true; maxRef = std::max(maxRef, c); };  // card indices to check once all CARD lines are read
+  auto side = [&](std::istringstream &in, int &s) { if ((in >> s) && s >= 0 && s <= 3) return true; err = "bad side"; return false; };
   while (std::getline(is, line)) {
     std::istringstream in(line);
     std::string cmd; in >> cmd;
     if (cmd == "CARD") {
       int idx; CardDef c; int kind;
-      in >> idx >> c.tier >> c.baseAtk >> c.baseHp >> c.baseFlags >> kind >> c.effect >> c.p1 >> c.p2;
+      if (!(in >> idx) || idx < 0 || idx > 65535) { err = "bad card idx"; return 2; }
+      in >> c.tier >> c.baseAtk >> c.baseHp >> c.baseFlags >> kind >> c.effect >> c.p1 >> c.p2;
       in >> c.p3 >> c.p4;
       in >> c.sd[0] >> c.sd[1] >> c.sd[2] >> c.sd[3];
       c.aberration = kind & K_ABERRATION; c.beetle = kind & K_BEETLE; c.deathrattle = kind & K_DEATHRATTLE; c.beast = kind & K_BEAST; c.rally = kind & K_RALLY; c.keepSd = kind & K_KEEP_SD_ON_REBORN; c.dragon = kind & K_DRAGON; c.quilboar = kind & K_QUILBOAR; c.murloc = kind & K_MURLOC; c.undead = kind & K_UNDEAD; c.elemental = kind & K_ELEMENTAL; c.naga = kind & K_NAGA; c.demon = kind & K_DEMON; c.pirate = kind & K_PIRATE; c.mech = kind & K_MECH; c.golden = kind & K_GOLDEN;
@@ -2551,7 +2743,7 @@ static int parseInput(std::istream &is, Side init[2], RunParams &rp, std::string
       if ((int)NAMES.size() <= idx) NAMES.resize(idx + 1);
       NAMES[idx] = name.size() > 1 ? name.substr(1, 14) : name;
     } else if (cmd == "TOKEN") {
-      std::string what; int idx; in >> what >> idx;
+      std::string what; int idx; in >> what >> idx; ref(idx);
       if (what == "GOLEM") GOLEM_CARD = idx;
       if (what == "IMP") IMP_CARD = idx;
       if (what == "EARTH") EARTH_CARD = idx;
@@ -2577,58 +2769,65 @@ static int parseInput(std::istream &is, Side init[2], RunParams &rp, std::string
     } else if (cmd == "HANDADD") {
       int idx, n; in >> idx >> n; if (idx >= 0 && idx < (int)CARDS.size()) CARDS[idx].handAdd = n;
     } else if (cmd == "HANDN") {
-      int s; in >> s >> init[s].handN;
+      int s; if (!side(in, s)) return 2; in >> init[s].handN;
     } else if (cmd == "UNDEADATK") {
-      int s; in >> s >> init[s].undeadAtk;
+      int s; if (!side(in, s)) return 2; in >> init[s].undeadAtk;
+    } else if (cmd == "BEASTBONUS") {  // Goldrinn's Blessing so far: newly summoned Beasts get +a/+h
+      int s, a, h; if (!side(in, s)) return 2; in >> a >> h; init[s].beastAtk += a; init[s].beastHp += h;
     } else if (cmd == "POOL") {
-      int s, c; in >> s; while (in >> c) if (init[s].nPool < 256) init[s].pool[init[s].nPool++] = c;
+      int s, c; if (!side(in, s)) return 2; while (in >> c) { ref(c); if (init[s].nPool < 256) POOLS[s].pool[init[s].nPool++] = c; }
+    } else if (cmd == "POOLBC") {
+      int c; while (in >> c) { ref(c); POOL_BC.push_back(c); }
+    } else if (cmd == "GOLD") {  // GOLD card goldenCard
+      int c, g; in >> c >> g;
+      if (c >= 0) { if ((int)GOLDEN_OF.size() <= c) GOLDEN_OF.resize(c + 1, -1); GOLDEN_OF[c] = g; }
     } else if (cmd == "POOLT") {
-      int t, c; in >> t; while (in >> c) if (t >= 0 && t < 8) POOL_TIER[t].push_back(c);
+      int t, c; in >> t; while (in >> c) { ref(c); if (t >= 0 && t < 8) POOL_TIER[t].push_back(c); }
     } else if (cmd == "XDR") {  // XDR side minionIndex code count: an extra Deathrattle on a minion (copied / gained)
-      int s, i, code, n; in >> s >> i >> code >> n;
+      int s, i, code, n; if (!side(in, s)) return 2; in >> i >> code >> n;
       for (int k = 0; k < n && init[s].nGained < MAX_GAINED; k++) init[s].gained[init[s].nGained++] = {1000000 + i, code, 0, 0, 0, 0};
     } else if (cmd == "AUTOMATON") {
-      int s; in >> s >> init[s].automN;
+      int s; if (!side(in, s)) return 2; in >> init[s].automN;
     } else if (cmd == "ELEMPLAYED") {
-      int s; in >> s >> init[s].elemPlayed;
+      int s; if (!side(in, s)) return 2; in >> init[s].elemPlayed;
     } else if (cmd == "POOLDR") {
-      int s, c; in >> s; while (in >> c) if (init[s].nPoolDr < 256) init[s].poolDr[init[s].nPoolDr++] = c;
+      int s, c; if (!side(in, s)) return 2; while (in >> c) { ref(c); if (init[s].nPoolDr < 256) POOLS[s].poolDr[init[s].nPoolDr++] = c; }
     } else if (cmd == "TRINKET") {
-      int s; Side::Trinket t{}; in >> s >> t.code >> t.v[0] >> t.v[1] >> t.v[2] >> t.v[3];
+      int s; Side::Trinket t{}; if (!side(in, s)) return 2; in >> t.code >> t.v[0] >> t.v[1] >> t.v[2] >> t.v[3];
       if (init[s].nTrk < 16) init[s].trk[init[s].nTrk++] = t;
     } else if (cmd == "POOLPIR") {
-      int s, c; in >> s; while (in >> c) if (init[s].nPoolPir < 256) init[s].poolPir[init[s].nPoolPir++] = c;
+      int s, c; if (!side(in, s)) return 2; while (in >> c) { ref(c); if (init[s].nPoolPir < 256) POOLS[s].poolPir[init[s].nPoolPir++] = c; }
     } else if (cmd == "HANDST") {
-      int s; in >> s; in >> init[s].handSumA >> init[s].handSumH >> init[s].handMaxA;
+      int s; if (!side(in, s)) return 2; in >> init[s].handSumA >> init[s].handSumH >> init[s].handMaxA;
     } else if (cmd == "POOLU") {
-      int s, c; in >> s; while (in >> c) if (init[s].nPoolU < 256) init[s].poolU[init[s].nPoolU++] = c;
+      int s, c; if (!side(in, s)) return 2; while (in >> c) { ref(c); if (init[s].nPoolU < 256) POOLS[s].poolU[init[s].nPoolU++] = c; }
     } else if (cmd == "EKDEAD") {
-      int s; in >> s >> init[s].ekDead;
+      int s; if (!side(in, s)) return 2; in >> init[s].ekDead;
     } else if (cmd == "QUILL") {
-      int s, both = 0; in >> s >> init[s].quillN; if (in >> both) init[s].quillBoth = both != 0;
+      int s, both = 0; if (!side(in, s)) return 2; in >> init[s].quillN; if (in >> both) init[s].quillBoth = both != 0;
     } else if (cmd == "TURN") {
       in >> TURN;
     } else if (cmd == "HAND") {
-      int s; Side::HandSoc h; in >> s >> h.card >> h.atk >> h.hp >> h.flags;
+      int s; Side::HandSoc h; if (!side(in, s)) return 2; in >> h.card >> h.atk >> h.hp >> h.flags;
       if (init[s].nHand < 10) init[s].hand[init[s].nHand++] = h;
     } else if (cmd == "SECRET") {
-      int s, code; in >> s >> code; if (init[s].nSecrets < 6) init[s].secrets[init[s].nSecrets++] = code;
+      int s, code; if (!side(in, s)) return 2; in >> code; if (init[s].nSecrets < 6) init[s].secrets[init[s].nSecrets++] = code;
     } else if (cmd == "LOCKLOAD") {
-      int s; Side::HandSoc h; in >> s >> h.card >> h.atk >> h.hp >> h.flags;
+      int s; Side::HandSoc h; if (!side(in, s)) return 2; in >> h.card >> h.atk >> h.hp >> h.flags;
       init[s].lnl = h; init[s].lnlReady = true;
     } else if (cmd == "HANDSOC") {
-      int s; Side::HandSoc h; in >> s >> h.card >> h.atk >> h.hp >> h.flags;
+      int s; Side::HandSoc h; if (!side(in, s)) return 2; in >> h.card >> h.atk >> h.hp >> h.flags;
       if (init[s].nHandSoc < 10) init[s].handSoc[init[s].nHandSoc++] = h;
     } else if (cmd == "BOON") {
-      int s; in >> s >> init[s].boonLeft >> init[s].boonA >> init[s].boonH;
+      int s; if (!side(in, s)) return 2; in >> init[s].boonLeft >> init[s].boonA >> init[s].boonH;
     } else if (cmd == "TRINKETS") {
-      int s; in >> s >> init[s].trinketBits;
+      int s; if (!side(in, s)) return 2; in >> init[s].trinketBits;
     } else if (cmd == "GI") {
-      int s, portrait = 0; in >> s >> init[s].gemA >> init[s].gemH;
+      int s, portrait = 0; if (!side(in, s)) return 2; in >> init[s].gemA >> init[s].gemH;
       in >> init[s].spellA >> init[s].spellH >> init[s].lobster >> init[s].auraA >> init[s].auraH >> portrait;
       init[s].slasherPortrait = portrait != 0;
     } else if (cmd == "HERO") {
-      int s, fx, used; in >> s >> fx >> used;
+      int s, fx, used; if (!side(in, s)) return 2; in >> fx >> used;
       if (fx >= HP_DIE_INSECTS) {  // newer hero powers: a list (a hero may have two)
         Side::HeroX h{fx, used != 0, 0, 0, 0}; in >> h.p1 >> h.p2; if (!(in >> h.p3)) h.p3 = 0;
         if (init[s].nHx < 4) init[s].hx[init[s].nHx++] = h;
@@ -2638,9 +2837,9 @@ static int parseInput(std::istream &is, Side init[2], RunParams &rp, std::string
       }
     } else if (cmd == "CAP") {
       in >> DAMAGE_CAP;
-    } else if (cmd == "SIDE") { int s; in >> s; in >> init[s].heroHp >> init[s].heroTier; }
+    } else if (cmd == "SIDE") { int s; if (!side(in, s)) return 2; in >> init[s].heroHp >> init[s].heroTier; }
     else if (cmd == "MIN") {
-      int s; Minion m{}; in >> s >> m.card >> m.atk >> m.hp >> m.maxHp >> m.flags;
+      int s; Minion m{}; if (!side(in, s)) return 2; in >> m.card >> m.atk >> m.hp >> m.maxHp >> m.flags;
       int v[4] = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN};
       in >> v[0] >> v[1] >> v[2] >> v[3];
       m.ench = 0; in >> m.ench;
@@ -2653,16 +2852,18 @@ static int parseInput(std::istream &is, Side init[2], RunParams &rp, std::string
       m.sd1 = v[0]; m.sd2 = v[1]; m.sd3 = v[2]; m.sd4 = v[3];
       if (init[s].n < MAX_BOARD) { m.killer = -1; m.imm = false; m.ha = 0; m.phase = 0; m.uid = uid++; m.dead = false; m.isDeity = false; init[s].m[init[s].n++] = m; }
     } else if (cmd == "DEITY") {
-      int s, rb; Deity d; d.has = true; in >> s >> d.remaining >> d.atk >> d.hp >> d.card >> rb; d.reborn = rb != 0;
+      int s, rb; Deity d; d.has = true; if (!side(in, s)) return 2; in >> d.remaining >> d.atk >> d.hp >> d.card >> rb; d.reborn = rb != 0;
       init[s].deity = d;
-    } else if (cmd == "RUN") { in >> rp.maxSims >> rp.threads >> rp.timeMs >> rp.seed; break; }
+    } else if (cmd == "RUN") { ran = true; in >> rp.maxSims >> rp.threads >> rp.timeMs >> rp.seed; break; }
   }
-  for (int s = 0; s < 2; s++)
+  if (!ran) { err = "no RUN line"; return 2; }
+  if (negRef || maxRef >= (int)CARDS.size()) { err = "bad card index in pool/token"; return 2; }
+  for (int s = 0; s < 4; s++)
     for (int k = 0; k < init[s].nGained; k++) if (init[s].gained[k].owner >= 1000000) {
       int i = init[s].gained[k].owner - 1000000;
       init[s].gained[k].owner = i < init[s].n ? init[s].m[i].uid : -1;
     }
-  for (int s = 0; s < 2; s++) {
+  for (int s = 0; s < 4; s++) {
     for (int i = 0; i < init[s].n; i++) if (init[s].m[i].card < 0 || init[s].m[i].card >= (int)CARDS.size()) { err = "bad card index"; return 2; }
     if (init[s].deity.has && (init[s].deity.card < 0 || init[s].deity.card >= (int)CARDS.size())) { err = "bad deity card"; return 2; }
   }
@@ -2674,7 +2875,7 @@ static int parseInput(std::istream &is, Side init[2], RunParams &rp, std::string
 
 // one worker: claims batches of simulations until the quota is reached or the time budget is spent
 template <class Claim, class Stop>
-static void simulateLoop(const Side init[2], Totals &T, uint64_t seed, long long maxSims, Claim claim, Stop stopped,
+static void simulateLoop(const Side init[4], Totals &T, uint64_t seed, long long maxSims, Claim claim, Stop stopped,
                          std::chrono::steady_clock::time_point t0, int timeMs) {
   Rng rng(seed);
   const int BATCH = 1024;
@@ -2685,6 +2886,8 @@ static void simulateLoop(const Side init[2], Totals &T, uint64_t seed, long long
     for (long long i = start; i < end; i++) {
       Combat c(rng);
       c.sd[0] = init[0]; c.sd[1] = init[1];
+      c.init4 = init;
+      c.mate[0] = init[2].heroHp > 0 ? &init[2] : nullptr; c.mate[1] = init[3].heroHp > 0 ? &init[3] : nullptr;
       int r = c.run();
       if (r > 0) { T.won++; T.dmgWon[std::min(r, MAX_DMG - 1)]++; if (r >= init[1].heroHp) T.wonLethal++; }
       else if (r < 0) { T.lost++; T.dmgLost[std::min(-r, MAX_DMG - 1)]++; if (-r >= init[0].heroHp) T.lostLethal++; }
@@ -2695,7 +2898,7 @@ static void simulateLoop(const Side init[2], Totals &T, uint64_t seed, long long
 }
 
 // run the simulations; returns the result JSON (one line)
-static std::string simulate(const Side init[2], const RunParams &rp) {
+static std::string simulate(const Side init[4], const RunParams &rp) {
   auto t0 = std::chrono::steady_clock::now();
   std::vector<Totals> tot(rp.threads);
 #ifdef BGSIM_WASM
@@ -2742,7 +2945,7 @@ static std::string g_out;
 extern "C" __attribute__((export_name("bgsim_input"))) char *bgsim_input(int len) { free(g_in); g_in = (char *)malloc(len + 1); return g_in; }
 extern "C" __attribute__((export_name("bgsim_run"))) const char *bgsim_run(int len) {
   std::istringstream is(std::string(g_in, len));
-  static Side init[2];
+  static Side init[4];
   RunParams rp;
   std::string err;
   if (parseInput(is, init, rp, err)) g_out = "{\"error\":\"" + err + "\"}\n";
@@ -2753,7 +2956,7 @@ extern "C" __attribute__((export_name("bgsim_result_len"))) int bgsim_result_len
 #else
 int main() {
   std::ios::sync_with_stdio(false);
-  static Side init[2];
+  static Side init[4];
   RunParams rp;
   std::string err;
   if (parseInput(std::cin, init, rp, err)) { fprintf(stderr, "%s\n", err.c_str()); return 2; }

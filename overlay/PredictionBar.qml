@@ -95,14 +95,16 @@ Rectangle {
                 text: root.act ? ({ won: tx("Перемога"), lost: tx("Поразка"), tie: tx("Нічия") })[root.act.result] + (root.act.damage ? "  " + (root.act.result === "won" ? "+" : "−") + root.act.damage : "") : ""
                 color: root.ink; font.pixelSize: f(17); font.bold: true
             }
-            Column {
+            // how likely the prediction thought this result was: one line, "шанс був 34%"
+            Row {
                 visible: !!root.s
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: -f(2)
-                Text { text: tx("шанс був"); color: root.ink3; font.pixelSize: f(9) }
+                spacing: f(4)
+                Text { anchors.baseline: pc.baseline; text: tx("шанс був"); color: root.ink3; font.pixelSize: f(11) }
                 Text {
+                    id: pc
                     text: root.s && root.act ? root.pct(root.s[({ won: "won", lost: "lost", tie: "tied" })[root.act.result]]) : ""
-                    color: root.ink2; font.pixelSize: f(12); font.bold: true
+                    color: root.ink2; font.pixelSize: f(13); font.bold: true
                 }
             }
         }
@@ -124,8 +126,9 @@ Rectangle {
             spacing: -f(1)
             Row {
                 spacing: f(8)
-                Text { text: "↓ " + (root.s && root.s.damageLost ? root.s.damageLost.avg.toFixed(1) : "–"); color: root.tLoss; font.pixelSize: f(13); font.bold: true }
-                Text { text: "↑ " + (root.s && root.s.damageWon ? root.s.damageWon.avg.toFixed(1) : "–"); color: root.tWin; font.pixelSize: f(13); font.bold: true }
+                // a direction with no damage at all is left out ("↑ –" was only noise)
+                Text { visible: !!root.s && !!root.s.damageLost; text: "↓ " + (visible ? root.s.damageLost.avg.toFixed(1) : ""); color: root.tLoss; font.pixelSize: f(13); font.bold: true }
+                Text { visible: !!root.s && !!root.s.damageWon; text: "↑ " + (visible ? root.s.damageWon.avg.toFixed(1) : ""); color: root.tWin; font.pixelSize: f(13); font.bold: true }
             }
             Text { text: tx("шкода тобі / супернику"); color: root.ink3; font.pixelSize: f(9) }
         }
@@ -146,6 +149,23 @@ Rectangle {
                 height: f(24); width: wl.implicitWidth + f(14); radius: f(6)
                 color: Qt.rgba(root.tGold.r, root.tGold.g, root.tGold.b, 0.16)
                 Text { id: wl; anchors.centerIn: parent; text: "⚔ " + root.pct(root.s ? root.s.wonLethal : 0); color: root.tGold; font.pixelSize: f(12); font.bold: true }
+            }
+        }
+
+        // ---- Duos: exact boards, or the turn of the oldest board taken from an earlier combat ----
+        Rectangle {
+            readonly property var d: root.c && root.c.meta ? root.c.meta.duo || null : null
+            readonly property bool exact: !!d && d.mate.exact && d.oppMate.exact
+            readonly property var turns: !d ? [] : [d.mate, d.oppMate].filter((x) => !x.exact).map((x) => x.turn || 0)
+            visible: !!d && !root.act
+            anchors.verticalCenter: parent.verticalCenter
+            height: f(24); width: dt.implicitWidth + f(14); radius: f(6)
+            color: exact ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(root.tGold.r, root.tGold.g, root.tGold.b, 0.16)
+            Text {
+                id: dt; anchors.centerIn: parent; font.pixelSize: f(12); font.bold: true
+                color: parent.exact ? root.ink2 : root.tGold
+                text: !parent.d ? "" : parent.exact ? "⇄ 4/4"
+                    : "⇄ ≈ " + (parent.turns.indexOf(0) >= 0 ? "?" : tx("хід ") + Math.min.apply(null, parent.turns))
             }
         }
 

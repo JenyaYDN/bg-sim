@@ -255,6 +255,12 @@ Rectangle {
                 tone: c && c.actual ? ({ won: root.tWin, lost: root.tLoss, tie: root.ink2 })[c.actual.result] : root.ink2
                 text: c && c.actual ? (tx("Факт: ") + ({ won: tx("перемога"), lost: tx("поразка"), tie: tx("нічия") })[c.actual.result] + (c.actual.damage ? " · " + c.actual.damage : "")) : ""
             }
+            Chip {   // Duos: which of the four boards are exact; the others are the last ones seen
+                visible: !!c && !!c.meta && !!c.meta.duo
+                icon: "⇄"
+                tone: root.duoExact ? root.ink2 : root.tGold
+                text: root.duoText
+            }
             Chip {
                 visible: !!s && !!s.errors && s.errors.length > 0
                 icon: "⚠"; text: tx("Помилка симулятора"); tone: root.tGold
@@ -287,6 +293,16 @@ Rectangle {
     }
 
     // small rounded label with an icon; the tone tints the background, icon and text
+    readonly property var duo: c && c.meta ? c.meta.duo || null : null
+    readonly property bool duoExact: !!duo && duo.mate.exact && duo.oppMate.exact
+    function duoPart(d, who) {
+        if (d.exact) return ""
+        if (!d.turn) return who + tx(": невідомо")
+        return who + tx(": хід ") + d.turn
+    }
+    readonly property string duoText: !duo ? "" : duoExact ? tx("Дуо · усі 4 дошки")
+        : tx("Дуо · приблизно — ") + [duoPart(duo.mate, tx("напарник")), duoPart(duo.oppMate, tx("2-й суперник"))].filter(function (x) { return x }).join(", ")
+
     component Chip: Rectangle {
         property string icon: ""
         property alias text: chipText.text

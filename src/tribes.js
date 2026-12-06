@@ -29,4 +29,4 @@ function mainTribe(cardIds, cards) {
   return best;
 }
 
-module.exports = { TRIBES, LOBBY_SIZE, lobbyTribes, mainTribe };
+module.exports = { LOBBY_SIZE, lobbyTribes, mainTribe };

@@ -28,7 +28,10 @@ const FX = { NONE: 0, CTHUN: 1, YSHAARJ: 2, TITUS: 3, DR_BUFF_DEITY: 4, DR_SUMMO
   LIGHT_GEN: 145, CONTORTIONIST: 146, RIBBITING: 147, SABERCAT: 148, NIGHTMARE: 149, AUTOMATON: 150, NZOTH: 151,
   KANGOR: 152, DEFLECTOBOT: 153, MACAW: 154, MANTID: 155, PEGGY: 156, PRICKLY: 157, THUNDER_ABOM: 158, CATACOMB: 159, EVOKER: 160, BLOODSNOUT: 161, TW_GOLDRINN: 162,
   BATTLECRUISER: 163, COLOSSUS: 164, CARRIER: 165, VOIDRAY: 166, ZERGLING: 167, HYDRALISK: 168, BANELING: 169, LURKER: 170, VIPER: 171,
-  ULTRALISK: 172, SHREDDER: 173, FESTERGUT: 174, NELLIE: 175, TW_SMUGGLER: 176, MUTALISK: 177 };
+  ULTRALISK: 172, SHREDDER: 173, FESTERGUT: 174, NELLIE: 175, TW_SMUGGLER: 176, MUTALISK: 177,
+  THORNWITCH: 178, MOONBEAST: 179,
+  SPIRIT_AIR: 180, TREANT: 181, ECLIPSION: 182, TAGGAWAG: 183, EPIC_EGG: 184, SQUIRREL: 185, TOMB_DIVER: 186, ARFUS: 187,
+  BABY_YSHAARJ: 188, SOULKEEPER: 189, SANDY: 190, MOOSE: 191, CTHRAX: 192 };
 // effects that come from enchantments on a minion (bits on the MIN line)
 const ENCH_BITS = {
   BG36_MidGameEffect_000t9e2: 1,   // Admiration: SoC gain the Attack of the minion to the left
@@ -73,6 +76,7 @@ const SECRETS = { TB_Bacon_Secrets_07: 1, TB_Bacon_Secrets_04: 2, TB_Bacon_Secre
 // EFFECTS: cardId -> { fx, p1, p2, token, count }
 const BEETLE = 'BG28_603t', BEETLE_G = 'BG28_603t';  // golden cards summon two regular Beetles (stats come from the source's script data)
 const E = (fx, extra = {}) => ({ fx, p1: 0, p2: 0, token: null, count: 0, ...extra });
+const duo = (id, fx) => ({ [id]: E(fx, { p1: 1 }), [id + '_G']: E(fx, { p1: 2 }) });
 const EFFECTS = {
   // Deity minions (awakened by the Secret Deity)
   BGFYM_000: E(FX.CTHUN, { p1: 1 }), BGFYM_000_G: E(FX.CTHUN, { p1: 2 }),
@@ -228,6 +232,22 @@ const EFFECTS = {
   BG37_515: E(FX.REPLICATOR, { token: 'BG37_515' }), BG37_515_G: E(FX.REPLICATOR, { token: 'BG37_515_G' }),           // Timewarped Replicator
   BG37_Giant_528: E(FX.DR_BUFF_DEITY), BG37_Giant_528_G: E(FX.DR_BUFF_DEITY),                                         // Timewarped Converter
   BG37_Giant_900: E(FX.DR_SUMMON, { token: 'BG_UNG_999t2t1', count: 2 }), BG37_Giant_900_G: E(FX.DR_SUMMON, { token: 'BG_UNG_999t2t1', count: 4 }), // Timewarped Amalgadon
+  BG37_037: E(FX.THORNWITCH), BG37_037_G: E(FX.THORNWITCH),     // Tenacious Thorn-witch: Mission on spells cast on it (Blood Gems in combat)
+  BG37_328: E(FX.MOONBEAST), BG37_328_G: E(FX.MOONBEAST),
+  // Duos: Buddies and Duos-only minions (p1 2 = golden)
+  ...duo('TB_BaconShop_HERO_76_Buddy', FX.SPIRIT_AIR),    // Spirit of Air: Deathrattle: a friendly minion gets Windfury, Divine Shield, Taunt
+  ...duo('TB_BaconShop_HERO_95_Buddy', FX.TREANT),        // Wandering Treant: friendly Taunt attacked -> your minions +1/+1
+  ...duo('TB_BaconShop_HERO_08_Buddy', FX.ECLIPSION),     // Eclipsion Illidari: first attacker Immune while attacking
+  ...duo('TB_BaconShop_HERO_14_Buddy', FX.TAGGAWAG),      // Elder Taggawag: SoC 4 types -> gain highest Attack / Health
+  ...duo('TB_BaconShop_HERO_43_Buddy', FX.EPIC_EGG),      // Brann's Epic Egg: Deathrattle: summon and get a Battlecry minion
+  ...duo('TB_BaconShop_HERO_17_Buddy', FX.SQUIRREL),      // Elementium Squirrel Bomb: 4 damage per friendly Mech dead
+  ...duo('TB_BaconShop_HERO_41_Buddy', FX.TOMB_DIVER),    // Sr. Tomb Diver: Deathrattle: right-most minion Golden
+  ...duo('TB_BaconShop_HERO_22_Buddy', FX.ARFUS),         // Arfus: a friendly Reborn minion gets this one's Attack
+  ...duo('TB_BaconShop_HERO_92_Buddy', FX.BABY_YSHAARJ),  // Baby Y'Shaarj: a minion of your Tier summoned -> +1/+1
+  ...duo('TB_BaconShop_HERO_702_Buddy', FX.SOULKEEPER),   // Mawsworn Soulkeeper: Deathrattle: summon 2 random Undead
+  ...duo('BGDUO_125', FX.SANDY),                          // Sandy: SoC transform into the teammate's highest-Health minion
+  ...duo('BGDUO_105', FX.MOOSE),                          // Magnanimoose: Deathrattle: copy a teammate's minion (1 Health)
+  ...duo('BGDUO_701', FX.CTHRAX),                         // C'Thrax Wrecker: Deathrattle / Rally: team's Deities +sd1/+sd2         // Elder Moonbeast: spell on it -> your Beasts +sd1/+sd2 this game
   BG37_330: E(FX.DR_SUMMON, { p1: 1, token: 'BG37_330t', count: 1 }), BG37_330_G: E(FX.DR_SUMMON, { p1: 1, token: 'BG37_330_Gt', count: 1 }),   // U'cha: sd1/sd2 Monkey
   // BG37 Deathrattles that only give cards (and Timewarped Rylak: Battlecries are not simulated — approximation)
   ...Object.fromEntries(['BG37_016', 'BG37_304', 'BG37_Giant_830', 'BG37_Giant_816', 'BG37_514', 'BG37_326', 'BG37_Giant_302', 'BG37_Giant_230',
@@ -248,6 +268,11 @@ Object.assign(HAND_ADD, { BG37_326: 2, BG37_326_G: 4, BG37_Giant_230: 1, BG37_Gi
 const HAND_ADD_UNKNOWN = /(deathrattle|avenge|rally)[^.]*?:\s*get\b/i;
 // no combat effect at all (recruit-phase only), although the text looks combat-related
 const NO_COMBAT_EFFECT = ['BG21_015', 'BG21_015_G',
+  // Duos Buddies / Duos-only minions that act only in the Tavern, on the hero or by adding cards to hand
+  ...['TB_BaconShop_HERO_45_Buddy', 'TB_BaconShop_HERO_25_Buddy', 'TB_BaconShop_HERO_57_Buddy', 'TB_BaconShop_HERO_58_Buddy',
+    'TB_BaconShop_HERO_37_Buddy', 'TB_BaconShop_HERO_93_Buddy', 'TB_BaconShop_HERO_18_Buddy', 'TB_BaconShop_HERO_11_Buddy',
+    'TB_BaconShop_HERO_21_Buddy', 'TB_BaconShop_HERO_12_Buddy', 'BGDUO_110', 'BGDUO_111', 'BGDUO_112', 'BGDUO31_203',
+    'BGDUO31_208', 'BGDUO31_207', 'BGDUO31_211'].flatMap((id) => [id, id + '_G']),
   'BG_LOE_077', 'BG_LOE_077_G', 'TB_BaconUps_045',  // Brann: Battlecries trigger twice (recruit only)
   'BG26_174', 'BG26_174_G',                         // Soul Rewinder: reacts to hero damage (after combat)
   'BG28_603', 'BG36_MagicItem_600', 'BG30_MagicItem_546',  // handled through the BOON / TRINKETS lines
@@ -392,10 +417,13 @@ function cardFlags(card) {
 const FORCE_COMBAT = new Set([]);
 const isSupported = (cards, id) => !id || IMPLEMENTED.has(id) || (!FORCE_COMBAT.has(id) && classify(cards.getCard(id)) === 'vanilla');
 
+// every board of the combat (Duos: the teammates' too)
+const allSides = (bi) => [bi.playerBoard, bi.opponentBoard, bi.playerTeammateBoard, bi.opponentTeammateBoard].filter(Boolean);
+
 /** @returns {string[]} card ids on the boards that the native engine cannot handle yet */
 function blockers(battleInfo, cards) {
   const ids = new Set();
-  for (const side of [battleInfo.playerBoard, battleInfo.opponentBoard]) {
+  for (const side of allSides(battleInfo)) {
     for (const m of side.board) {
       ids.add(m.cardId);
       for (const e of m.enchantments || []) {
@@ -408,7 +436,7 @@ function blockers(battleInfo, cards) {
     for (const s of side.player.secrets || []) ids.add(s.cardId);
   }
   // a side that casts spells in combat: every spell reactor on it must be implemented
-  for (const side of [battleInfo.playerBoard, battleInfo.opponentBoard]) {
+  for (const side of allSides(battleInfo)) {
     if (!side.board.some((m) => [FX.RUNIC, FX.VINDICATOR, FX.SEAFLOOR, FX.TW_GNAWER].includes(EFFECTS[m.cardId]?.fx))) continue;
     const reactors = spellReactors();
     const on = [...side.board.map((m) => m.cardId), ...side.board.flatMap((m) => (m.enchantments || []).map((e) => e.cardId)),
@@ -416,16 +444,15 @@ function blockers(battleInfo, cards) {
     for (const id of on) if (reactors.has(id) && !(EFFECTS[id] && [FX.SHA, FX.MINDSLASHER, FX.HOOKTAIL, FX.CZARINA].includes(EFFECTS[id].fx)) && id !== 'BG36_MagicItem_402') ids.add('spell-reactor:' + id);
     for (const m of side.board) for (const e of m.enchantments || []) if (!ENCH_BITS[e.cardId] && /tavern spell/i.test(cards.getCard(e.cardId)?.text || '')) ids.add('spell-reactor:' + e.cardId);
   }
-  for (const side of [battleInfo.playerBoard, battleInfo.opponentBoard]) {
+  for (const side of allSides(battleInfo)) {
     if (!side.board.some((m) => EFFECTS[m.cardId]?.fx === FX.DIREMUCK)) continue;
     for (const h of side.player.hand || []) if (h.cardId && isMurloc(cards.getCard(h.cardId))) ids.add(h.cardId);
   }
-  for (const side of [battleInfo.playerBoard, battleInfo.opponentBoard]) {
+  for (const side of allSides(battleInfo)) {
     if (!side.board.some((m) => EFFECTS[m.cardId]?.fx === FX.SHADOW_DOUBT)) continue;
     for (const m of side.board) if (!HAND_ADD[m.cardId] && HAND_ADD_UNKNOWN.test(cards.getCard(m.cardId)?.text || '')) ids.add('hand-add:' + m.cardId);
   }
   for (const a of battleInfo.gameState?.anomalies || []) ids.add(a);
-  if (battleInfo.playerTeammateBoard || battleInfo.opponentTeammateBoard) ids.add('DUOS');
   return [...ids].filter((id) => id && (id.startsWith('spell-reactor:') || id.startsWith('hand-add:') || !isSupported(cards, id)));
 }
 
@@ -509,7 +536,7 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
   out.push(`TOKEN BLOOD_GOLEM ${cardIdx('BG30_MagicItem_442t')}`);
   out.push(`TOKEN FROSTLING ${cardIdx('BG26_537')}`);
   out.push(`TOKEN TENTACLE_AB ${cardIdx('BGFYM_002t')}`);
-  const anyMin = (pred) => [battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => sd.board.some(pred));
+  const anyMin = (pred) => allSides(battleInfo).some((sd) => sd.board.some(pred));
   if (anyMin((m) => EFFECTS[m.cardId]?.fx === FX.CARRIER)) {
     out.push(`TOKEN INTERCEPTOR ${cardIdx('BG31_HERO_802pt1t')}`);
     out.push(`TOKEN INTERCEPTOR_G ${cardIdx('BG31_HERO_802pt1t_G')}`);
@@ -517,25 +544,29 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
   if (anyMin((m) => EFFECTS[m.cardId]?.fx === FX.FESTERGUT || (m.enchantments || []).some((e) => e.cardId === 'BG21_HERO_030pe'))) {
     for (let t = 1; t <= 7; t++) { const ids = poolOfTier(cards, t).map((c) => cardIdx(c.id)); if (ids.length) out.push(`POOLT ${t} ${ids.join(' ')}`); }
   }
-  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => sd.board.some((m) => (m.enchantments || []).some((e) => /^BG32_172(_G)?e$/.test(e.cardId))))) {
+  if (allSides(battleInfo).some((sd) => sd.board.some((m) => (m.enchantments || []).some((e) => /^BG32_172(_G)?e$/.test(e.cardId))))) {
     out.push(`TOKEN AUTOMATON ${cardIdx('BG_TTN_401')}`);
     out.push(`TOKEN AUTOMATON_G ${cardIdx('BG_TTN_401_G')}`);
   }
   out.push(`TOKEN SKELETON1 ${cardIdx('BG_ICC_026t')}`);
-  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => sd.board.some((m) => (m.enchantments || []).some((e) => /^BG37_Giant_822/.test(e.cardId))))) {
+  // the token: a minion already carries the gift, or a Timewarped Nightmare on the board can give it during the combat
+  if (allSides(battleInfo).some((sd) => sd.board.some((m) => /^BG37_Giant_822(_G)?$/.test(m.cardId)
+    || (m.enchantments || []).some((e) => /^BG37_Giant_822/.test(e.cardId))))) {
     out.push(`TOKEN NIGHTMARE ${cardIdx('BG37_Giant_822')}`);
     out.push(`TOKEN NIGHTMARE_G ${cardIdx('BG37_Giant_822_G')}`);
   }
-  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => (sd.player.heroPowers || []).some((h) => [21, 24].includes(HERO_FX[h.cardId]))
+  if (allSides(battleInfo).some((sd) => (sd.player.heroPowers || []).some((h) => [21, 24].includes(HERO_FX[h.cardId]))
     || sd.board.some((m) => (m.enchantments || []).some((e) => e.cardId === 'BG22_HERO_001p_t1e')))) {
     out.push(`TOKEN EARTH ${cardIdx('BG22_HERO_001p_t1et')}`);
     out.push(`TOKEN MSCOUT ${cardIdx('EX1_506a')}`);
   }
-  if ([battleInfo.playerBoard, battleInfo.opponentBoard].some((sd) => sd.board.some((m) => [FX.TW_ICKYIMP, FX.TW_CARETAKER].includes(EFFECTS[m.cardId]?.fx)))) {
+  if (allSides(battleInfo).some((sd) => sd.board.some((m) => [FX.TW_ICKYIMP, FX.TW_CARETAKER].includes(EFFECTS[m.cardId]?.fx)))) {
     out.push(`TOKEN IMP ${cardIdx('BG_AV_309t')}`);
     out.push(`TOKEN SKELETON ${cardIdx('BG_ICC_026t')}`);
   }
-  [battleInfo.playerBoard, battleInfo.opponentBoard].forEach((side, s) => {
+  // sides 0/1 fight first; Duos: 2/3 = their teammates' boards, entering when 0/1 is empty
+  [battleInfo.playerBoard, battleInfo.opponentBoard, battleInfo.playerTeammateBoard, battleInfo.opponentTeammateBoard].forEach((side, s) => {
+    if (!side) return;
     out.push(`SIDE ${s} ${Math.max(1, side.player.hpLeft | 0)} ${side.player.tavernTier || 1}`);
     for (const m of side.board.slice(0, 7)) {
       const card = cards.getCard(m.cardId);
@@ -631,7 +662,7 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
       if (n) out.push(`AUTOMATON ${s} ${n}`);
     }
     // Deathly Striker: random Undead up to your Tier (supported ones only; the real pool depends on the lobby)
-    if (side.board.some((m) => EFFECTS[m.cardId]?.fx === FX.STRIKER)) {
+    if (side.board.some((m) => [FX.STRIKER, FX.SOULKEEPER].includes(EFFECTS[m.cardId]?.fx))) {
       const u = [];
       for (let t = 1; t <= (side.player.tavernTier || 1); t++) for (const c of poolOfTier(cards, t)) if (isUndead(c)) u.push(cardIdx(c.id));
       if (u.length) out.push(`POOLU ${s} ${u.join(' ')}`);
@@ -671,6 +702,11 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
       if (tr.cardId === 'BG30_MagicItem_989t') undead += tr.scriptDataNum1 || 20;
     }
     if (undead) out.push(`UNDEADATK ${s} ${undead}`);
+    // Goldrinn's Blessing (Timewarped Goldrinn etc.): "your Beasts have +X/+Y this game" — every Beast carries it as
+    // Spirit of the Beast (X/Y in script data); minions on the board already have it, newly summoned Beasts get it
+    let bA = 0, bH = 0;
+    for (const m of side.board) for (const e of m.enchantments || []) if (e.cardId === 'BG34_Giant_362e2') { bA = Math.max(bA, e.tagScriptDataNum1 | 0); bH = Math.max(bH, e.tagScriptDataNum2 | 0); }
+    if (bA || bH) out.push(`BEASTBONUS ${s} ${bA} ${bH}`);
     out.push(`HANDN ${s} ${Math.min(10, (side.player.hand || []).length)}`);
     const quill = (side.player.trinkets || []).find((tr) => tr.cardId === 'BG30_MagicItem_410' || tr.cardId === 'BG30_MagicItem_410t2');
     if (quill) out.push(`QUILL ${s} ${quill.scriptDataNum1 || (quill.cardId === 'BG30_MagicItem_410' ? 3 : 4)} ${quill.cardId === 'BG30_MagicItem_410t2' ? 1 : 0}`);
@@ -695,6 +731,19 @@ function toProtocol(battleInfo, cards, { sims, threads, timeMs, seed = 0 }) {
       out.push(`DEITY ${s} ${d.remaining | 0} ${d.atk | 0} ${d.hp | 0} ${cardIdx(d.cardId)} ${d.reborn ? 1 : 0}`);
     }
   });
+  if (anyMin((m) => EFFECTS[m.cardId]?.fx === FX.EPIC_EGG)) {  // Brann's Epic Egg: supported Battlecry minions of every Tier
+    const ids = [];
+    for (let t = 1; t <= 7; t++) for (const c of poolOfTier(cards, t)) if ((c.mechanics || []).includes('BATTLECRY')) ids.push(cardIdx(c.id));
+    if (ids.length) out.push(`POOLBC ${ids.join(' ')}`);
+  }
+  if (anyMin((m) => [FX.TOMB_DIVER, FX.SANDY].includes(EFFECTS[m.cardId]?.fx))) {  // golden versions (Sr. Tomb Diver, golden Sandy)
+    for (const id of [...table.keys()]) {
+      const card = cards.getCard(id);
+      if (!card || card.type !== 'Minion' || card.premium || /_G$/.test(id)) continue;
+      const g = (card.battlegroundsPremiumDbfId && cards.getCardFromDbfId?.(card.battlegroundsPremiumDbfId)) || cards.getCard(id + '_G');
+      if (g?.id) out.push(`GOLD ${table.get(id)} ${cardIdx(g.id)}`);
+    }
+  }
   out.push(`RUN ${Math.round(sims)} ${threads} ${timeMs} ${seed}`);
   return out.join('\n') + '\n';
 }

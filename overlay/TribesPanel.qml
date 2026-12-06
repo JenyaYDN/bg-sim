@@ -76,7 +76,7 @@ Rectangle {
                     visible: root.anyPlace
                     width: f(34); horizontalAlignment: Text.AlignRight
                     text: modelData.p ? modelData.p.avg.toFixed(1) : (modelData.known ? "—" : "")
-                    color: !modelData.p ? root.ink2 : modelData.p.avg <= 4.0 ? root.good : modelData.p.avg >= 5.0 ? root.bad : root.ink
+                    color: !modelData.p ? root.ink2 : modelData.p.avg <= (root.st && root.st.mode === "duos" ? 2.0 : 4.0) ? root.good : modelData.p.avg >= (root.st && root.st.mode === "duos" ? 3.0 : 5.0) ? root.bad : root.ink
                     font.pixelSize: f(14); font.bold: !!modelData.p
                     anchors.verticalCenter: parent.verticalCenter
                 }

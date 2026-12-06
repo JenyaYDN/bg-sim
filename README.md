@@ -36,6 +36,10 @@ only when it starts.
 - `src/ocr-rating.js` reads the rating. The game doesn't write it to any log, so BG Sim recognises it on the
   Battlegrounds lobby screen (Linux: ImageMagick + tesseract; Windows: the built-in Windows OCR).
   Only the Hearthstone window is captured, and the image never leaves your PC.
+- `hsmem/` (Linux, optional) reads the rating and the lobby's minion types straight from the game's memory,
+  **read-only** (it never writes to the game). Build and allow it once, then pick «пам'яті гри (hsmem)» in the
+  settings: `cc -O2 -o hsmem/hsmem hsmem/hsmem.c && sudo setcap cap_sys_ptrace+ep hsmem/hsmem`
+  (repeat `setcap` after every rebuild). Without it BG Sim uses OCR as above.
 - `overlay/` is the Qt 6 / QML interface: prediction panel, rating panel, settings window, tray icon.
 - Card data (`cards_enUS.json`) is downloaded at run time from `static.zerotoheroes.com`
   through an MIT-licensed card reference library (see `dist-files/THIRD_PARTY_NOTICES.txt`).

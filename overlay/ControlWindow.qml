@@ -57,7 +57,7 @@ ApplicationWindow {
     function ratingErr(e) {
         return ({ "not-in-lobby": tx("відкрий лобі Battlegrounds"), "no-tools": tx("немає tesseract / ImageMagick / xprop"),
                   "no-window": tx("вікно гри не знайдено"), "capture-failed": tx("не вдалося зняти вікно"),
-                  "not-readable": tx("не розпізнано"), "reading": tx("читаю…"),
+                  "not-readable": tx("не розпізнано"), "reading": tx("читаю…"), "no-hsmem": tx("hsmem не встановлено"),
                   "unsupported": tx("на Windows ще не готово"), "minimized": tx("гру згорнуто — розгорни у лобі BG"),
                   "no-ocr-language": tx("немає англійського OCR у Windows"), "timeout": tx("OCR не відповідає"),
                   "helper-exited": tx("помічник OCR зупинився") })[e] || e
@@ -245,7 +245,7 @@ ApplicationWindow {
                         ChoiceRow {
                             text: tx("Рейтинг брати з")
                             visible: app.ratingSources.length > 1
-                            model: [ { t: tx("екрана лобі (OCR)"), v: "ocr" }, { t: tx("вимкнено"), v: "off" } ]
+                            model: [ { t: tx("екрана лобі (OCR)"), v: "ocr" }, { t: tx("пам'яті гри (hsmem)"), v: "hsmem" }, { t: tx("вимкнено"), v: "off" } ]
                                      .filter(function (o) { return app.ratingSources.indexOf(o.v) >= 0 })
                             value: app.settings.ratingSource || "ocr"
                             onActivated: (v) => app.setSetting("ratingSource", v)
@@ -305,6 +305,7 @@ ApplicationWindow {
                         width: parent.width
                         spacing: 8
                         readonly property var bd: !app.stats ? null : w.statsWho === "all" ? app.stats.community : app.stats.breakdown
+                        readonly property bool duos: !!app.stats && !!app.stats.breakdown && app.stats.breakdown.mode === "duos"
                         readonly property var rows: !bd || !bd.games ? [] : ((w.statsCut === "lobby" ? bd.lobby : w.statsCut === "mine" ? bd.mine : bd.heroes) || []).slice(0, 12)
                         SwitchRow {
                             text: tx("Ділитися анонімною статистикою")
@@ -336,7 +337,7 @@ ApplicationWindow {
                                 : w.statsWho === "all" ? tx("Ігор: ") + statsTab.bd.games + tx(" · гравців: ") + (statsTab.bd.installs || 0)
                                   + (statsTab.bd.at ? tx(" · оновлено ") + w.since(statsTab.bd.at) : "")
                                 : w.statsCut === "heroes"
-                                ? tx("Соло-ігор: ") + statsTab.bd.games
+                                ? (statsTab.duos ? tx("Дуо-ігор: ") : tx("Соло-ігор: ")) + statsTab.bd.games
                                 : tx("Ігор із відомими типами: ") + statsTab.bd.withTribes + tx(" з ") + statsTab.bd.games
                                   + (w.statsCut === "lobby" ? tx(" · гра рахується для кожного з 5 типів лобі") : tx(" · мій тип — 3+ міньйони в останньому бою"))
                         }
@@ -347,7 +348,7 @@ ApplicationWindow {
                             Label { text: w.statsCut === "heroes" ? tx("Герой") : tx("Тип"); color: w.ink3; font.pixelSize: 11; Layout.fillWidth: true }
                             Label { text: tx("ігор"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
                             Label { text: tx("сер. місце"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
-                            Label { text: tx("топ-4"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                            Label { text: statsTab.duos && w.statsWho !== "all" ? tx("топ-2") : tx("топ-4"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
                             Label { text: tx("1-ші"); color: w.ink3; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
                             Repeater {
                                 model: statsTab.rows.length * 5
@@ -360,7 +361,8 @@ ApplicationWindow {
                                     elide: Text.ElideRight
                                     font.pixelSize: 13
                                     font.bold: col === 2
-                                    color: col === 2 ? (r.avgPlace <= 4 ? "#53c556" : r.avgPlace > 5 ? "#f07172" : "#eef1f5")
+                                    readonly property bool d2: statsTab.duos && w.statsWho !== "all"  // Duos places 1–4
+                                    color: col === 2 ? (r.avgPlace <= (d2 ? 2 : 4) ? "#53c556" : r.avgPlace > (d2 ? 2.5 : 5) ? "#f07172" : "#eef1f5")
                                          : col === 0 && tribe ? Tr.color(r.key) : col === 0 ? "#eef1f5" : w.ink2
                                     text: col === 0 ? (tribe ? "● " + Tr.name(app.lang, r.key) : r.name)
                                         : col === 1 ? r.games

@@ -8,13 +8,14 @@ const http = require('http');
 const { StringDecoder } = require('string_decoder');
 const { GameState } = require('./gamestate');
 const { loadCards } = require('./cards');
-const { History } = require('./history');
+const { History, isDuosType } = require('./history');
 const boards = require('./boards');
 const { DATA } = require('./paths');
 const { VERSION_TEXT } = require('./version');
 const updater = require('./updater');
 const native = require('./native/engine');
 const { lobbyTribes, LOBBY_SIZE } = require('./tribes');
+const { MemRaces, raceIds } = require('./memraces');
 const share = require('./share');
 const { Pointer, leaderboardSlot } = require('./pointer');
 
@@ -53,12 +54,17 @@ const settings = {
   useNative: CFG.useNative, // C++ engine when it supports every card of the combat
   threads: CFG.threads,
   maxSims: CFG.total,     // simulations per combat (both engines)
-  ratingSource: 'ocr',    // 'ocr' (screen of the BG lobby) | 'off'
+  ratingSource: 'ocr',    // 'ocr' (screen of the BG lobby) | 'hsmem' (memory reader, Linux) | 'off'
 };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch {}
-const RATING_SOURCES = ['ocr', 'off'];
+// rating sources available on this platform: hsmem is Linux-only (optional, built by hand); OCR: native/wincap.ps1 on Windows
+const RATING_SOURCES = IS_WIN ? ['ocr', 'off'] : ['ocr', 'hsmem', 'off'];
 if (!RATING_SOURCES.includes(settings.ratingSource)) settings.ratingSource = RATING_SOURCES[0];
-const saveSettings = () => fs.writeFile(SETTINGS_FILE, JSON.stringify(settings, null, 1), () => {});
+// temp file + rename: two quick saves (slider drag) cannot interleave into broken JSON
+const saveSettings = () => {
+  try { fs.writeFileSync(SETTINGS_FILE + '.tmp', JSON.stringify(settings, null, 1)); fs.renameSync(SETTINGS_FILE + '.tmp', SETTINGS_FILE); }
+  catch (e) { console.error('[bg-sim] settings not saved:', e.message); }
+};
 const startedAt = new Date().toISOString();
 let lastLogData = 0; // when new Power.log data was last read
 
@@ -188,8 +194,9 @@ async function main() {
       });
     });
     let seq = 0;
+    let p; // the running xprop; one exit handler for all restarts
+    process.on('exit', () => { try { p?.kill(); } catch {} });
     const startSpy = () => {
-      let p;
       try { p = spawn('xprop', ['-root', '-spy', '_NET_ACTIVE_WINDOW'], { stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return; }
       let buf = '';
       p.stdout.on('data', (d) => {
@@ -209,19 +216,18 @@ async function main() {
         if (code === null || code === 0) setTimeout(startSpy, 5000); // killed / X restarted: retry
         else if (!state.hsActive) { state.hsActive = true; touch(); }
       });
-      process.on('exit', () => { try { p.kill(); } catch {} });
     };
     startSpy();
   }
   let ratingBusy = false;
   let lastRatingMsg = '';
-  const readRating = async (why) => {
+  const readRating = async (why, opts) => {
     if (ratingBusy) return history.rating;
     ratingBusy = true;
     try {
-      const r = await history.readRating();
-      const msg = r ? (r.rating ?? '—') + (r.duosRating ? ` (duos ${r.duosRating})` : '') + (r.candidates > 1 ? ` [${r.candidates} candidates]` : '') : 'n/a — ' + history.ratingError;
-      if (msg !== lastRatingMsg || why !== 'periodic') console.log(`[bg-sim] rating (${why}, ${history.source}): ${msg}`);
+      const r = await history.readRating(opts);
+      const msg = history.ratingError ? 'n/a — ' + history.ratingError + (r ? ` (kept ${r.rating ?? '—'})` : '') : r ? (r.rating ?? '—') + (r.duosRating ? ` (duos ${r.duosRating})` : '') + (r.candidates > 1 ? ` [${r.candidates} candidates]` : '') : 'n/a — ' + history.ratingError;
+      if (msg !== lastRatingMsg || why !== 'periodic') console.log(`[bg-sim] ${new Date().toTimeString().slice(0, 8)} rating (${why}, ${history.source}): ${msg}`);
       lastRatingMsg = msg;
       touch();
       return r;
@@ -234,14 +240,16 @@ async function main() {
   const seenBoards = new Map(); // opponent PLAYER_ID -> their board at our last combat (leaderboard hover)
   gs.on('game-start', (type) => {
     gameNo++;
+    if (type) history.setMode(isDuosType(type) ? 'duos' : 'solo');
     gameCombats = [];
     seenBoards.clear();
     state.inGame = true; state.combat = null; state.last = null; state.recent = []; touch();
     if (live) {
       ratingBefore = null;
-      readRating('game start').then((r) => { ratingBefore = r && type === 'GT_BATTLEGROUNDS' ? r.rating : null; });
+      readRating('game start').then((r) => { ratingBefore = r && type === 'GT_BATTLEGROUNDS' ? r.rating : null; }).catch(() => {});
     }
   });
+  let pendingShare = null; // a finished game waiting for its last combat's result; bye() sends it to the queue now
   gs.on('game-end', (summary) => {
     state.inGame = false; touch();
     const g = history.addFromSummary(dir, summary, gs.gameType, live ? { ratingBefore } : {});
@@ -250,39 +258,72 @@ async function main() {
     if (settings.shareStats) {
       // the last combat's simulation may still be running: send once it is recorded (or without it)
       const list = gameCombats;
-      setTimeout(() => {
+      pendingShare?.();
+      const send = pendingShare = () => {
+        if (pendingShare === send) pendingShare = null;
         try { share.enqueue(share.buildRecord(g, list)); } catch (e) { console.error('[bg-sim] share:', e.message); }
-        share.flush(shareLog);
-      }, 20000);
+      };
+      setTimeout(() => { if (pendingShare === send) { send(); share.flush(shareLog); } }, 20000);
     }
-    if (g.ratingBefore == null && history.rating) { g.ratingBefore = history.rating.rating; history.update(g); }
-    // the server updates the rating some time after the game: re-read every 20 s for up to 10 min until it changes
-    let tries = 0;
+    if (g.ratingBefore == null && history.rating && gs.gameType === 'GT_BATTLEGROUNDS') { g.ratingBefore = history.rating.rating; history.update(g); }
+    // the server updates the rating some time after the game: re-read until it changes, for up to 10 min.
+    // Memory reader with known slots: a cheap peek every 3 s plus a full scan each minute as a backstop;
+    // otherwise (OCR / first scan) every 20 s.
+    const t0 = Date.now();
+    let lastScan = Date.now();
     const poll = async () => {
       if (state.inGame) return; // next game started; periodic/game-start reads take over
-      const r = await readRating('after game');
+      const cheap = history.source === 'hsmem' && history.memCache?.slots;
+      const scan = cheap && Date.now() - lastScan > 60000;
+      if (scan) lastScan = Date.now();
+      const r = await readRating('after game', { scan }).catch(() => null);
       if (r && g.ratingBefore != null && r.rating !== g.ratingBefore) return; // History.attachRatingChange recorded it
-      if (++tries < 30) setTimeout(poll, 20000);
+      if (Date.now() - t0 < 10 * 60 * 1000) setTimeout(poll, history.source === 'hsmem' && history.memCache?.slots ? 3000 : 20000);
     };
-    setTimeout(poll, 10000);
+    setTimeout(poll, 3000);
   });
   // memory reader: every 90 s; OCR: every 6 s while the BG lobby is shown (two equal reads confirm a value)
   let lastPeriodic = 0;
   setInterval(() => {
     if (state.inGame || history.source === 'off') return;
     if (!hearthstonePid()) return; // nothing to read (OCR: no window; memory: no process)
-    const every = history.source === 'ocr' ? 6000 : 90000;
+    const peek = history.source === 'hsmem' && history.memCache?.slots;
+    const every = history.source === 'ocr' ? 6000 : peek ? 10000 : 90000;
     if (Date.now() - lastPeriodic < every) return;
     lastPeriodic = Date.now();
-    readRating('periodic');
+    // memory peeks are ~free; a full scan every 10 min still catches a moved NetCache entry
+    readRating('periodic', { scan: peek && Date.now() - (history.memCache.scannedAt || 0) > 10 * 60 * 1000 }).catch(() => {});
   }, 2000);
-  setTimeout(() => readRating('startup'), 3000);
+  setTimeout(() => readRating('startup').catch(() => {}), 3000);
 
   let backlog = null; // combat seen during catch-up whose animation may still be playing
   gs.on('combat', (battleInfo, meta) => {
     if (meta.oppPlayerId) seenBoards.set(meta.oppPlayerId, { index: meta.index, turn: meta.turn, hero: meta.oppHero, ...briefBoard(battleInfo.opponentBoard) });
     if (!live) { backlog = { battleInfo, meta, result: null }; return; }
+    if (meta.duo) {  // Duos: the other boards may follow in the same burst of log lines — wait for them briefly
+      duoPending = { battleInfo, meta, result: null };
+      clearTimeout(duoTimer); duoTimer = setTimeout(flushDuo, 250);
+      return;
+    }
     startCombat(battleInfo, meta);
+  });
+  // Duos: a team's second board entered the combat — the exact board replaces the last seen one
+  let duoPending = null, duoTimer = null;
+  function flushDuo() {
+    const p = duoPending; duoPending = null;
+    if (!p) return;
+    startCombat(p.battleInfo, p.meta);
+    if (p.result) { state.combat.pendingActual = p.result; console.log(`[bg-sim]   actual: ${p.result.result} ${p.result.damage}`); }
+  }
+  gs.on('combat-update', (battleInfo, meta) => {
+    if (!live) { if (backlog && backlog.meta.index === meta.index) Object.assign(backlog, { battleInfo, meta }); return; }
+    if (duoPending && duoPending.meta.index === meta.index) { Object.assign(duoPending, { battleInfo, meta }); return; }
+    const c = state.combat;  // late: the simulation already runs — start again with the exact board
+    if (!c || c.meta.index !== meta.index || c.actual) return;
+    c.superseded = true;
+    const pa = c.pendingActual;
+    startCombat(battleInfo, meta);
+    if (pa) state.combat.pendingActual = pa;
   });
 
   function startCombat(battleInfo, meta) {
@@ -319,6 +360,7 @@ async function main() {
     const seen = meta.oppPlayerId && seenBoards.get(meta.oppPlayerId);
     if (seen && seen.index === meta.index) Object.assign(seen, { result: r.result, damage: r.damage | 0 });
     if (!live) { if (backlog && backlog.meta.index === meta.index) backlog.result = r; return; }
+    if (duoPending && duoPending.meta.index === meta.index) { duoPending.result = r; return; }
     const c = state.combat;
     if (!c || c.meta.index !== meta.index) return;
     // keep it hidden until the client has finished animating the combat (no spoilers)
@@ -343,11 +385,12 @@ async function main() {
     dmgWon: s.damageWon?.avg ?? null, dmgLost: s.damageLost?.avg ?? null, sims: s.sims, ms: Math.round(s.elapsedMs || 0) });
 
   function record(c) {
-    if (c.recorded || !c.done || !(c.actual || c.pendingActual)) return;
+    if (c.recorded || c.superseded || !c.done || !(c.actual || c.pendingActual)) return;
     c.recorded = true;
     const actual = c.actual || c.pendingActual;
     const pred = { engine: c.engine, native: brief(c.sims.native), nativeBlockedBy: c.nativeBlockers };
-    const row = { ts: new Date().toISOString(), turn: c.meta.turn, myHero: c.meta.myHero, oppHero: c.meta.oppHero, pred, actual, me: c.me, opp: c.opp };
+    const row = { ts: new Date().toISOString(), turn: c.meta.turn, myHero: c.meta.myHero, oppHero: c.meta.oppHero, pred, actual, me: c.me, opp: c.opp,
+      ...(c.meta.duo ? { duo: c.meta.duo } : {}) };
     gameCombats.push({ turn: c.meta.turn, actual, sim: c.sim, engine: c.engine, blockers: c.blockerIds, battleInfo: c.full.battleInfo });
     fs.appendFile(HISTORY, JSON.stringify(row) + '\n', () => {});
     try {
@@ -411,6 +454,29 @@ async function main() {
   setInterval(pump, 100);
   pump();
 
+  // the lobby's minion types from memory (hsmem --races, Linux, read-only): all 5 known from the start of the game,
+  // for the overlay strip, the simulator (gameState.validTribes) and the history. A read that contradicts a type the
+  // log has already proven belongs to an old game's GameState: dropped and read again.
+  const memRaces = new MemRaces((m) => console.log('[bg-sim] ' + m));
+  let memGame = 0, memObj = null;
+  gs.on('game-start', () => { memGame++; memRaces.forget(memObj); memObj = null; });
+  if (memRaces.available) setInterval(async () => {
+    if (!live || !state.inGame) return;
+    const logT = lobbyTribes(gs.lobbyMinions(), cards);
+    if (gs.lobby) {
+      if (logT.every((t) => gs.lobby.tribes.includes(t))) return;
+      console.log(`[bg-sim] tribes from memory contradict the log (${logT.join(' ')}): reading again`);
+      memRaces.forget(memObj); memObj = null; gs.lobby = null; touch();
+    }
+    const g = memGame;
+    const r = await memRaces.read(logT);
+    if (!r || g !== memGame || !state.inGame || gs.lobby) return;
+    memObj = r.addr;
+    gs.lobby = { tribes: r.tribes, ids: raceIds(r.tribes) };
+    console.log(`[bg-sim] tribes from memory: ${r.tribes.join(' ')} (not in game: ${r.missing.join(' ')})`);
+    touch();
+  }, 5000).unref();
+
   // the log of a game that Hearthstone left without GAMEOVER (closed, crashed) ends mid-game:
   // once Hearthstone.exe is gone (two checks in a row), we are not in a game whatever the log says
   let hsMissing = 0;
@@ -447,6 +513,7 @@ async function main() {
   const bye = async () => {
     // started by the Windows launcher: take the overlay down too (uninstaller / quit), so no files stay in use
     if (+process.env.BGSIM_OVERLAY_PID) { try { process.kill(+process.env.BGSIM_OVERLAY_PID); } catch {} }
+    pendingShare?.();
     process.exit(0);
   };
 
@@ -475,7 +542,7 @@ async function main() {
   };
 
   const json = (res, obj) => {
-    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(obj));
   };
   const fail = (res, e) => { res.writeHead(400); res.end(String(e.message)); };
@@ -486,6 +553,10 @@ async function main() {
     req.on('end', () => { try { handler(JSON.parse(body)); } catch (e) { fail(res, e); } });
   };
   http.createServer((req, res) => {
+    // only local apps (overlay, launcher, curl send no Origin): any web page sends an Origin (even "null"), a DNS-rebinding page a foreign Host
+    if (![`127.0.0.1:${CFG.port}`, `localhost:${CFG.port}`].includes(req.headers.host) || req.headers.origin !== undefined) {
+      res.writeHead(403); res.end(); return;
+    }
     if (req.url === '/settings' && req.method === 'POST') {
       withBody(req, res, (patch) => {
         for (const k of Object.keys(settings)) if (k in patch && typeof patch[k] === typeof settings[k]) settings[k] = patch[k];
@@ -544,7 +615,7 @@ async function main() {
       let buffs = null;
       let tribes = null;
       if (state.inGame) try { buffs = gs.myBuffs(); if (buffs) buffs = withRelevance(buffs); } catch { buffs = null; }
-      if (state.inGame) try { tribes = { found: lobbyTribes(gs.lobbyMinions(), cards), total: LOBBY_SIZE }; } catch { tribes = null; }
+      if (state.inGame) try { tribes = gs.lobby ? { found: gs.lobby.tribes, total: LOBBY_SIZE, source: 'memory' } : { found: lobbyTribes(gs.lobbyMinions(), cards), total: LOBBY_SIZE }; } catch { tribes = null; }
       let heroChoice = null;
       if (state.inGame) try {
         const opts = gs.heroOptions();
@@ -554,7 +625,7 @@ async function main() {
         }
       } catch { heroChoice = null; }
       if (tribes) { const ps = placeStats(); tribes.place = Object.fromEntries(tribes.found.map((t) => [t, ps.tribes.get(t) || {}])); }
-      json(res, { ...state, buffs, tribes, heroChoice });
+      json(res, { ...state, buffs, tribes, heroChoice, mode: history.mode });
     } else { res.writeHead(404); res.end(); }
   }).listen(CFG.port, '127.0.0.1', () => console.log(`[bg-sim] http://127.0.0.1:${CFG.port}/state  threads=${CFG.threads} budget=${CFG.timeMs}ms`));
 
@@ -572,14 +643,14 @@ async function main() {
   let psCache = null, psKey = '';
   const placeStats = () => {
     const c = share.getCommunity();
-    const key = history.games.length + '|' + (c && c.at);
+    const key = history.games.length + '|' + (c && c.at) + '|' + history.mode;
     if (psCache && psKey === key) return psCache;
     const b = history.breakdown(heroName);
     const put = (m, k, which, games, avg) => { if (!games) return; const o = m.get(k) || {}; o[which] = { games, avg }; m.set(k, o); };
     const heroes = new Map(), tribes = new Map();
     for (const r of b.heroes) put(heroes, r.name, 'own', r.games, r.avgPlace);
     for (const r of b.mine) put(tribes, r.key, 'own', r.games, r.avgPlace);
-    if (c && c.games) {
+    if (c && c.games && history.mode === 'solo') {  // the community statistics are Solo only
       const byName = new Map();  // several ids can share a name (re-released heroes)
       for (const r of c.heroes || []) {
         const n = heroName(r.key), o = byName.get(n) || { games: 0, sum: 0 };

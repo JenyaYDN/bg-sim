@@ -29,7 +29,7 @@ QtObject {
     // (Windows: wincap fg; Linux: xprop _NET_ACTIVE_WINDOW); our own focused window counts via Qt.application.state
     readonly property bool panelsAllowed: !settings.panelsOnlyWhenHsActive || !st || st.hsActive !== false
                                           || Qt.application.state === Qt.ApplicationActive
-    property var ratingSources: ["ocr", "off"]  // what this platform supports
+    property var ratingSources: ["ocr", "hsmem", "off"]  // what this platform supports (Windows: ocr, off)
     property string versionText: ""  // "v0.1" (from the daemon: package.json)
 
     function showControl() { app.control.show(); app.control.raise(); app.control.requestActivate() }
@@ -58,7 +58,7 @@ QtObject {
     // the game draws a centred 16:9 board: its left edge on wider screens
     readonly property real boardLeft: Math.max(0, (scrW - scrH * 16 / 9) / 2)
     // hero pick: centre-to-centre distance of the hero portraits (a share of the 16:9 board width)
-    readonly property real heroGap: Math.round(scrH * 16 / 9 * 0.1475)
+    readonly property real heroGap: Math.round(scrH * 16 / 9 * 0.179)   // measured 1080p: plates at 454/799/1143/1484
 
     // keep a panel fully on screen (a layout saved on a bigger / unscaled screen may point outside this one)
     function cx(x, w) { return Math.max(0, Math.min(x, scrW - w)) }
@@ -207,7 +207,7 @@ QtObject {
         scopeName: "bg-sim-heropick"
         visible: app.edit || (app.settings.showHeroPick !== false && app.panelsAllowed && app.online && !!app.st && app.st.inGame && !!app.st.heroChoice)
         // default: centred, in the band above the portraits
-        px: app.heroCustom ? app.cx(app.heroX, width) : Math.max(0, Math.round((app.scrW - width) / 2))
+        px: app.heroCustom ? app.cx(app.heroX, width) : Math.max(0, Math.round((app.scrW - width) / 2 + 9 * app.scrH / 1080))
         py: app.heroCustom ? app.cy(app.heroY, height) : Math.round(240 * app.scrH / 1080); s: app.heroS
         HeroPickPanel { k: app.heroS; lang: app.lang; st: app.st; online: app.online; forceShow: app.edit; gap: app.heroGap }
     }

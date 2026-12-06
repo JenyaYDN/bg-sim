@@ -132,17 +132,17 @@ class OcrRating {
   }
 
   // the region cut out, grey, scaled to a fixed text size, dark text on white (optionally with a white margin)
-  async prep(img, r, border) {
+  async prep(img, r, border, scale = 1) {
     const k = img.h / REF_H;
     const w = Math.round(r.w * k), h = Math.round(r.h * k);
     const x = Math.round(img.w / 2 + r.cx * k - w / 2), y = Math.round(r.cy * k - h / 2);
     return run(this.tools.im, ['png:-', '-crop', `${w}x${h}+${x}+${y}`, '+repage', '-colorspace', 'gray',
-      '-resize', `${Math.round(300 / k)}%`, '-level', '40%,90%', '-negate', ...(border ? ['-bordercolor', 'white', '-border', '30'] : []), 'png:-'],
+      '-resize', `${Math.round(300 * scale / k)}%`, '-level', '40%,90%', '-negate', ...(border ? ['-bordercolor', 'white', '-border', '30'] : []), 'png:-'],
     { input: img.png, encoding: null });
   }
 
-  async ocr(img, r, { digits, psm = 7, border = false }) {
-    const prep = await this.prep(img, r, border);
+  async ocr(img, r, { digits, psm = 7, border = false, scale = 1 }) {
+    const prep = await this.prep(img, r, border, scale);
     if (!prep) return null;
     const args = ['stdin', 'stdout', '--psm', String(psm), '-l', 'eng'];
     if (digits) args.push('-c', 'tessedit_char_whitelist=0123456789');
@@ -161,10 +161,12 @@ class OcrRating {
   }
 
   // the rating: several tesseract modes, keep the reading whose length matches the digits counted in the image
-  // (tesseract read the lobby's "471" as "4171" in line mode; single-word mode drops digits of other numbers)
+  // (tesseract read the lobby's "471" as "4171" in line mode; single-word mode drops digits of other numbers;
+  //  "4772" at full size came out as "47172"/"412" in every mode, smaller text reads right)
   async readNumber(img) {
     const n = await this.glyphs(img, BOX);
-    const tries = [{ psm: 7 }, { psm: 8, border: true }, { psm: 7, border: true }, { psm: 13, border: true }];
+    const tries = [{ psm: 7 }, { psm: 8, border: true }, { psm: 7, border: true }, { psm: 13, border: true },
+      { psm: 7, border: true, scale: 0.6 }, { psm: 7, border: true, scale: 0.4 }];
     let first = null;
     for (const t of tries) {
       const txt = (await this.ocr(img, BOX, { digits: true, ...t })) || '';
@@ -180,6 +182,7 @@ class OcrRating {
     if (this.win) { const r = await this.win.read(); this.error = this.win.error; return r; }
     if (!(await this.check())) return null;
     const img = await this.capture();
+    this.lastImg = img;   // kept for diagnostics of failed reads
     if (!img) return null;
     const txt = await this.readNumber(img);
     if (!txt) { this.error = 'not-readable'; return null; }

@@ -56,6 +56,10 @@ class GameState extends EventEmitter {
     this.combat = null; // { snapshotTaken, meta, heroStart: {id: hp} }
     this.combatIndex = 0;
     this.lastMyBoard = null; // card ids of my board at the last combat (the type I built)
+    this.isDuos = false;
+    this.lobby = null; // { tribes: [names], ids: [Race numbers] } when known from outside the log (set by main.js)
+    this.duoBoards = new Map(); // Duos: hero PLAYER_ID -> { board, turn } — the last board seen for each player
+    this.duoMate = null;        // Duos: my teammate's PLAYER_ID (learned when their board fights for our side)
     this.heroChoosing = false; // the hero pick (ChoiceType=MULLIGAN) is open: heroOptions() lists the offered heroes
     this.seq = this.seq || 0;
   }
@@ -109,6 +113,7 @@ class GameState extends EventEmitter {
         e = new Entity(id, m[2]); this.entities.set(id, e);
         e.recruit = !this.inCombat;  // created outside combat: Tavern offers (lobbyMinions), my hand / board
       } else if (m[2]) e.cardId = m[2];
+      if (this.isDuos && this.combat && this.combat.snapshotTaken) this.combat.created.push(id);
       this.current = e;
       return;
     }
@@ -124,6 +129,11 @@ class GameState extends EventEmitter {
     if (body.startsWith('HIDE_ENTITY - ')) {
       const m = /Entity=(.+) tag=ZONE value=(\S+)/.exec(body);
       if (m) { const e = this.resolve(m[1]); if (e) e.tags.ZONE = m[2]; }
+      return;
+    }
+    if (body.startsWith('META_DATA - Meta=DAMAGE ')) {
+      const c = this.combat;
+      if (c && c.heroAttack && c.heroAttack.damage == null) { const m = /Data=(\d+)/.exec(body); if (m) c.heroAttack.damage = +m[1]; }
       return;
     }
     if (body === 'CREATE_GAME') {
@@ -161,13 +171,20 @@ class GameState extends EventEmitter {
           const t = e && e.get('CARDTYPE');
           if (m[1] === 'ATTACK' || ['MINION', 'HERO', 'HERO_POWER', 'BATTLEGROUND_TRINKET', 'SPELL', 'BATTLEGROUND_QUEST_REWARD'].includes(t)) this.takeSnapshot();
         }
-      }
+      } else if (c && c.snapshotTaken && this.isDuos) this.duoEntries();
+    }
+    // Duos: the combat ends with the winner's hero attacking the loser's (nested in a block): that side won,
+    // the following META_DATA DAMAGE is the damage
+    if (this.isDuos && body.startsWith('BLOCK_START BlockType=ATTACK') && this.combat?.snapshotTaken) {
+      const m = /Entity=(.+?) EffectCardId=/.exec(body);
+      const e = m && this.resolve(m[1]);
+      if (e && e.get('CARDTYPE') === 'HERO') this.combat.heroAttack = { mine: e.get('CONTROLLER') === this.combat.myCtrl, damage: null };
     }
   }
 
   gameLine(body) {
     let m = /^GameType=(\S+)/.exec(body);
-    if (m) { this.isBattlegrounds = m[1].includes('BATTLEGROUNDS'); this.gameType = m[1]; this.gameStartTs = this.ts; if (this.isBattlegrounds) this.emit('game-start', m[1]); return; }
+    if (m) { this.isBattlegrounds = m[1].includes('BATTLEGROUNDS'); this.gameType = m[1]; this.isDuos = /DUO/.test(m[1]); this.gameStartTs = this.ts; if (this.isBattlegrounds) this.emit('game-start', m[1]); return; }
     m = /^PlayerID=(\d+), PlayerName=(.+)$/.exec(body);
     if (m) {
       const p = this.players.get(+m[1]);
@@ -245,6 +262,7 @@ class GameState extends EventEmitter {
       start: this.gameStartTs,
       end: this.ts,
       lobbyMinions: this.lobbyMinions(),
+      lobbyTribes: this.lobby ? this.lobby.tribes : null,
       myBoard: this.lastMyBoard,
     };
   }
@@ -301,7 +319,43 @@ class GameState extends EventEmitter {
   // ---- combat -------------------------------------------------------------
   startCombat() {
     this.inCombat = true;
-    this.combat = { snapshotTaken: false };
+    this.combat = { snapshotTaken: false, created: [] };
+    if (!this.isDuos) return;
+    // Duos: my own board is still on the table when the combat phase begins (my teammate's board may fight first)
+    const h = this.heroOf(true);
+    const pid = h && h.get('PLAYER_ID');
+    if (pid) {
+      this.combat.myPid = pid;
+      const turn = Math.ceil((this.entities.get(this.gameEntityId)?.get('TURN') || 0) / 2);
+      this.duoBoards.set(pid, { board: this.buildBoard(h, h.get('CONTROLLER'), true), turn });
+    }
+  }
+
+  // Duos: a team's second board enters when its first one is dead — new hero + minions, then the next block starts
+  duoEntries(c = this.combat) {
+    if (!c || !c.duo || !c.created.length) return;
+    const ids = c.created; c.created = [];
+    for (const id of ids) {
+      const h = this.entities.get(id);
+      if (!h || h.get('CARDTYPE') !== 'HERO' || h.get('ZONE') !== 'PLAY') continue;
+      const pid = h.get('PLAYER_ID'), ctrl = h.get('CONTROLLER');
+      if (!pid || c.duo.seen.has(pid)) continue;
+      c.duo.seen.add(pid);
+      const mine = ctrl === c.myCtrl;
+      const board = this.buildBoard(h, ctrl, mine);
+      this.duoBoards.set(pid, { board, turn: c.meta.turn });
+      if (mine && pid !== c.myPid) this.duoMate = pid;
+      const key = mine ? 'playerTeammateBoard' : 'opponentTeammateBoard';
+      const d = mine ? c.duo.mate : c.duo.oppMate;
+      d.pid = pid; d.turn = c.meta.turn; d.exact = true; d.hero = h.cardId;
+      c.battleInfo = { ...c.battleInfo, [key]: board };
+      this.emit('combat-update', c.battleInfo, { ...c.meta, duo: this.duoMeta(c) });
+    }
+  }
+
+  duoMeta(c) {
+    const m = (d) => ({ pid: d.pid, hero: d.hero || null, turn: d.turn, exact: !!d.exact });
+    return { mate: m(c.duo.mate), oppMate: m(c.duo.oppMate) };
   }
 
   playerEntity(isMe) {
@@ -349,10 +403,30 @@ class GameState extends EventEmitter {
     const oppCtrl = oppHero.get('CONTROLLER');
     const playerBoard = this.buildBoard(myHero, myCtrl, true);
     const opponentBoard = this.buildBoard(oppHero, oppCtrl, false);
-    this.lastMyBoard = playerBoard.board.map((m) => m.cardId);
+    if (!this.isDuos || myHero.get('PLAYER_ID') === c.myPid) this.lastMyBoard = playerBoard.board.map((m) => m.cardId);
+    let duoBoards = {};
+    if (this.isDuos) {
+      // the first board of each team is on the table; the other two: the last seen ones (mine: from this turn)
+      const t = Math.ceil(turn / 2);
+      const myFirst = myHero.get('PLAYER_ID'), oppFirst = oppHero.get('PLAYER_ID');
+      c.myCtrl = myCtrl;
+      if (myFirst) this.duoBoards.set(myFirst, { board: playerBoard, turn: t });
+      if (oppFirst) this.duoBoards.set(oppFirst, { board: opponentBoard, turn: t });
+      if (myFirst && c.myPid && myFirst !== c.myPid) this.duoMate = myFirst;
+      const matePid = myFirst && myFirst !== c.myPid ? c.myPid : this.duoMate;
+      const pe = this.playerEntity(true);
+      const o1 = pe?.get('NEXT_OPPONENT_PLAYER_ID'), o2 = pe?.get('NEXT_OPPONENT_TEAMMATE_PLAYER_ID');
+      const oppMatePid = oppFirst === o1 ? o2 : oppFirst === o2 ? o1 : null;
+      const pick = (pid) => { const b = pid && this.duoBoards.get(pid); return { pid: pid || null, turn: b ? b.turn : null, exact: !!b && b.turn === t, hero: b ? b.board.player.cardId : null, board: b && b.board }; };
+      const mate = pick(matePid), oppMate = pick(oppMatePid);
+      c.duo = { seen: new Set([myFirst, oppFirst].filter(Boolean)), mate, oppMate };
+      if (mate.board) duoBoards.playerTeammateBoard = mate.board;
+      if (oppMate.board) duoBoards.opponentTeammateBoard = oppMate.board;
+    }
     const battleInfo = {
       playerBoard,
       opponentBoard,
+      ...duoBoards,
       options: { numberOfSimulations: 8000, skipInfoLogs: true, includeOutcomeSamples: false, applyDamageCap: true },
       gameState: {
         currentTurn: Math.ceil(turn / 2),
@@ -371,7 +445,8 @@ class GameState extends EventEmitter {
       myHp: c.myHpStart,
       oppHp: c.oppHpStart,
     };
-    this.emit('combat', battleInfo, c.meta);
+    c.battleInfo = battleInfo;
+    this.emit('combat', battleInfo, this.isDuos ? { ...c.meta, duo: this.duoMeta(c) } : c.meta);
   }
 
   endCombat() {
@@ -379,11 +454,17 @@ class GameState extends EventEmitter {
     this.inCombat = false;
     this.combat = null;
     if (!c || !c.meta) return;
-    const myLoss = c.myHpStart - c.minHp[c.myHeroId];
-    const oppLoss = c.oppHpStart - c.minHp[c.oppHeroId];
     let result = 'tie', damage = 0;
-    if (oppLoss > 0) { result = 'won'; damage = oppLoss; }
-    else if (myLoss > 0) { result = 'lost'; damage = myLoss; }
+    if (this.isDuos) {
+      this.duoEntries(c);
+      // Duos: the team's health lives elsewhere; the winner's hero attacks the loser's at the end (no attack = tie)
+      if (c.heroAttack) { result = c.heroAttack.mine ? 'won' : 'lost'; damage = c.heroAttack.damage | 0; }
+    } else {
+      const myLoss = c.myHpStart - c.minHp[c.myHeroId];
+      const oppLoss = c.oppHpStart - c.minHp[c.oppHeroId];
+      if (oppLoss > 0) { result = 'won'; damage = oppLoss; }
+      else if (myLoss > 0) { result = 'lost'; damage = myLoss; }
+    }
     this.emit('result', { result, damage }, c.meta);
   }
 
@@ -618,7 +699,7 @@ class GameState extends EventEmitter {
   }
 
   validTribes() {
-    return undefined; // simulator falls back to all tribes
+    return this.lobby?.ids?.length ? this.lobby.ids : undefined; // unknown: simulator falls back to all tribes
   }
 }
 
