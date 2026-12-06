@@ -10,8 +10,7 @@ const { DATA } = require('./paths');
 const GAMES = path.join(DATA, 'games.jsonl');
 const SESSION = path.join(DATA, 'session.json');   // legacy: last known rating
 const LAST_RATING = path.join(DATA, 'rating.json');
-// Linux: the hsmem binary; Windows: native/hsmem.ps1 (PowerShell compiles native/hsmem.cs)
-const HSMEM = process.platform === 'win32' ? path.join(__dirname, '..', 'native', 'hsmem.ps1') : path.join(__dirname, '..', 'hsmem', 'hsmem');
+const { HSMEM } = require('./memraces');   // Linux: the hsmem binary; Windows: native/win/hsmem.ps1
 const { OcrRating, inBgLobby } = require('./ocr-rating');
 const { lobbyTribes, mainTribe } = require('./tribes');
 

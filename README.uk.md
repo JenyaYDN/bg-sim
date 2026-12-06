@@ -33,9 +33,9 @@
 - `src/ocr-rating.js` — рейтинг: у лог гри він не пишеться, тому програма розпізнає його на екрані лобі
   Battlegrounds (Linux: ImageMagick + tesseract; Windows: вбудоване розпізнавання тексту Windows).
   Знімається лише вікно Hearthstone, і знімок нікуди не надсилається.
-- `hsmem/` (Linux, необов'язково) читає рейтинг і типи мінйонів лобі прямо з пам'яті гри, **лише читання**
+- `native/linux/hsmem.c` (Linux, необов'язково) читає рейтинг і типи мінйонів лобі прямо з пам'яті гри, **лише читання**
   (у гру нічого не пише). Зібрати й дозволити один раз, потім вибрати «пам'яті гри (hsmem)» у налаштуваннях:
-  `cc -O2 -o hsmem/hsmem hsmem/hsmem.c && sudo setcap cap_sys_ptrace+ep hsmem/hsmem`
+  `make -C native/linux hsmem && sudo setcap cap_sys_ptrace+ep native/linux/hsmem`
   (`setcap` — після кожного перезбирання). Без нього BG Sim бере рейтинг з OCR, як описано вище.
 - `overlay/` — інтерфейс на Qt 6 / QML: панель прогнозу, панель рейтингу, вікно налаштувань, іконка в треї.
 - Дані карт (`cards_enUS.json`) завантажуються під час роботи з `static.zerotoheroes.com`
@@ -63,7 +63,7 @@ Linux:
 ```sh
 npm ci
 make -C native          # рушій під твій процесор
-make -C native xcursor  # необов'язково (потрібні заголовки libX11): стіл суперника при наведенні на список героїв
+make -C native/linux xcursor  # необов'язково (потрібні заголовки libX11): стіл суперника при наведенні на список героїв
 ./run.sh                # демон + оверлей (Ctrl+C — зупинити)
 ```
 Пакет для поширення: `tools/make-dist.sh` → `dist/bg-sim-linux-x64.tar.gz`.

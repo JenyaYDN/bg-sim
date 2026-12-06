@@ -31,7 +31,7 @@ const DESC = { cx: 750 - 960, cy: 850, w: 860, h: 100 };
 // OCR often misreads the word itself ("DIIOS", "DU0S"): accept look-alikes, and "teams" from "Four teams enter"
 const isDuos = (...texts) => /\bduo|\bd[uil1|]{1,2}[o0]s\b|\bteams?\b/i.test(texts.join(' '));
 
-// Windows: native/wincap.ps1 (PowerShell, kept running) captures the Hearthstone window and reads it with Windows OCR.
+// Windows: native/win/wincap.ps1 (PowerShell, kept running) captures the Hearthstone window and reads it with Windows OCR.
 // Windows OCR has no digit whitelist: letters it often confuses with digits are mapped back.
 const DIGITISH = { O: '0', o: '0', D: '0', Q: '0', I: '1', l: '1', '|': '1', '!': '1', i: '1', Z: '2', z: '2', S: '5', s: '5', B: '8', g: '9', q: '9', b: '6', G: '6', T: '7' };
 const toDigits = (t) => (t || '').replace(/[\s,.'`’]/g, '').split('').map((c) => DIGITISH[c] ?? c).join('');
@@ -40,7 +40,7 @@ class WinOcr {
   constructor() { this.proc = null; this.queue = []; this.buf = ''; this.error = null; }
 
   start() {
-    const script = path.join(__dirname, '..', 'native', 'wincap.ps1');
+    const script = path.join(__dirname, '..', 'native', 'win', 'wincap.ps1');
     const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     p.stdout.setEncoding('utf8');

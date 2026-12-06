@@ -73,7 +73,7 @@ function firstRunShortcuts() {
   firstRunShortcuts();
   const log = (name) => fs.openSync(path.join(DATA, name), 'w');
   const env = { ...process.env, BGSIM_DATA: DATA, QT_FORCE_STDERR_LOGGING: '1' };
-  // the overlay's taskbar icon is replaced by the daemon (native/wincap.ps1, WM_SETICON): qml.exe must stay unmodified
+  // the overlay's taskbar icon is replaced by the daemon (native/win/wincap.ps1, WM_SETICON): qml.exe must stay unmodified
   const overlay = spawn(QML, ['-S', 'windows', path.join(APP, 'overlay', 'main.qml')],
     { cwd: APP, env, detached: true, stdio: ['ignore', log('overlay.log'), log('overlay.err.log')] });
   overlay.unref();

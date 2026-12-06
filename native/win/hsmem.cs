@@ -1,4 +1,4 @@
-// hsmem (C# port of hsmem/hsmem.c) - READ-ONLY reader of the Battlegrounds rating (and, with --races, the match's minion
+// hsmem (C# port of native/linux/hsmem.c) - READ-ONLY reader of the Battlegrounds rating (and, with --races, the match's minion
 // types) from a running Hearthstone. It never writes to the game process: Windows opens it with PROCESS_QUERY_INFORMATION |
 // PROCESS_VM_READ only (VirtualQueryEx + ReadProcessMemory); Linux (for testing the port) reads /proc/PID/mem.
 // Compiles with Windows PowerShell 5.1 Add-Type (C# 5: no interpolation, no ?. / out var / expression-bodied members).

@@ -178,7 +178,7 @@ ApplicationWindow {
                         Label { text: tx("Рушій C++") }
                         Label {
                             Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; color: w.ink2
-                            text: !w.status ? "—" : !w.status.native.available ? (Qt.platform.os === "windows" ? tx("не зібрано (native\\build.cmd)") : tx("не зібрано (make -C native)")) : w.status.native.enabled ? tx("увімкнено") : tx("вимкнено")
+                            text: !w.status ? "—" : !w.status.native.available ? (Qt.platform.os === "windows" ? tx("не зібрано (native\\win\\build.cmd)") : tx("не зібрано (make -C native)")) : w.status.native.enabled ? tx("увімкнено") : tx("вимкнено")
                         }
 
                         Rectangle { Layout.columnSpan: 3; Layout.fillWidth: true; height: 1; color: "#14ffffff" }

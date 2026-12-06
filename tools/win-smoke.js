@@ -146,16 +146,16 @@ function side(board) {
   } catch {}
   // leaderboard hover helper: wincap.ps1 {"cmd":"cursor"} against the overlay's window (no Hearthstone on the runner)
   try {
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'native', 'wincap.ps1')],
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'native', 'win', 'wincap.ps1')],
       { input: JSON.stringify({ cmd: 'cursor', process: 'qml' }) + '\n' + JSON.stringify({ cmd: 'cursor' }) + '\n', encoding: 'utf8', timeout: 60000 });
     const rows = out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)).filter((r) => 'w' in r || r.error === 'no-window');
     results.cursor = rows;
     check('wincap cursor: position relative to a window', rows[0] && rows[0].ok && rows[0].w > 0 && Number.isInteger(rows[0].x), rows[0]);
     check('wincap cursor: no Hearthstone -> no-window', rows[1] && !rows[1].ok && rows[1].error === 'no-window', rows[1]);
   } catch (e) { check('wincap cursor', false, String(e.message)); }
-  // opt-in memory reader (native/hsmem.ps1 compiles native/hsmem.cs): --selftest scans this very process, so it proves that
+  // opt-in memory reader (native/win/hsmem.ps1 compiles native/win/hsmem.cs): --selftest scans this very process, so it proves that
   // Defender/AMSI let the C# compile and that region enumeration + ReadProcessMemory work; no Hearthstone -> not-running
-  const hsmem = (args) => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'native', 'hsmem.ps1'), ...args],
+  const hsmem = (args) => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'native', 'win', 'hsmem.ps1'), ...args],
     { encoding: 'utf8', timeout: 120000 }).trim().split('\n').pop());
   try {
     const st = hsmem(['--selftest']);

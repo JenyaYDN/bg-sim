@@ -2,7 +2,7 @@
 rem Build native\bgsim.exe on Windows. Uses MSVC (cl.exe) if it is on PATH or Visual Studio Build Tools are installed,
 rem otherwise MinGW-w64 g++. Builds to a temp file and renames (the running daemon may start bgsim at any moment).
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 where cl >nul 2>nul && goto msvc
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"

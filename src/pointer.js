@@ -1,7 +1,7 @@
 'use strict';
 // Mouse position over the game, for the leaderboard hover (last seen opponent boards).
-// Linux: native/xcursor (XQueryPointer on X11 / XWayland: Hearthstone under Wine is an X11 window). Read-only.
-// Windows: the wincap.ps1 helper that already runs for the OCR ({"cmd":"cursor"}: GetCursorPos relative to
+// Linux: native/linux/xcursor (XQueryPointer on X11 / XWayland: Hearthstone under Wine is an X11 window). Read-only.
+// Windows: the native/win/wincap.ps1 helper that already runs for the OCR ({"cmd":"cursor"}: GetCursorPos relative to
 // Hearthstone's client area, so a windowed game works too).
 // pos = { x, y, w, h }: the pointer in the game's coordinates and the size of that area.
 // Started only while needed (start/stop); without the helper or an X display it just reports nothing.
@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const BIN = path.join(__dirname, '..', 'native', 'xcursor');
+const BIN = path.join(__dirname, '..', 'native', 'linux', 'xcursor');
 
 class Pointer {
   constructor(win = null) { this.win = win; this.proc = null; this.pos = null; this.retryAt = 0; }

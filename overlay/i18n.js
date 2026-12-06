@@ -174,7 +174,7 @@ var EN = {
     "вимкнено": "off",
     "увімкнено": "on",
     "Рушій C++": "C++ engine",
-    "не зібрано (native\\build.cmd)": "not built (native\\build.cmd)",
+    "не зібрано (native\\win\\build.cmd)": "not built (native\\win\\build.cmd)",
     "не зібрано (make -C native)": "not built (make -C native)",
     "Папка гри": "Game folder",
     "Сервіс": "Service",

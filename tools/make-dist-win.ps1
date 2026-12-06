@@ -19,8 +19,10 @@ if (Test-Path dist) { Remove-Item -Recurse -Force dist }
 New-Item -ItemType Directory -Force "$OUT\native", "$OUT\node_modules\@firestone-hs", "$OUT\runtime\qt", "$OUT\licenses" | Out-Null
 
 Write-Host '==> engine (WebAssembly)'
-cmd /c native\build-wasm.cmd; if ($LASTEXITCODE) { throw 'wasm build failed' }
-Copy-Item native\bgsim.wasm, native\wincap.ps1, native\hsmem.cs, native\hsmem.ps1 "$OUT\native\"   # wincap.ps1: rating OCR helper (Windows OCR)
+cmd /c native\win\build-wasm.cmd; if ($LASTEXITCODE) { throw 'wasm build failed' }
+New-Item -ItemType Directory -Force "$OUT\native\win" | Out-Null
+Copy-Item native\bgsim.wasm "$OUT\native\"
+Copy-Item native\win\wincap.ps1, native\win\hsmem.cs, native\win\hsmem.ps1 "$OUT\native\win\"   # wincap.ps1: rating OCR helper (Windows OCR)
 
 Write-Host '==> code'
 Copy-Item -Recurse src "$OUT\src"

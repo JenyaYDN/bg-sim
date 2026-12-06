@@ -8,5 +8,8 @@ native/*.tmp
 native/*.tmp.wasm
 native/bgsim.portable
 native/bgsim.local
+native/linux/xcursor
+native/linux/hsmem
+native/linux/*.tmp
 hsmem/hsmem
 *.log

@@ -1,5 +1,5 @@
 'use strict';
-// Linux, optional (only when hsmem/hsmem is built): the lobby's minion types read from Hearthstone's memory by
+// Linux, optional (only when native/linux/hsmem is built): the lobby's minion types read from Hearthstone's memory by
 // `hsmem --races` (read-only; GameState.m_availableRacesInBattlegroundsExcludingAmalgam & co).
 // The log never names them (src/tribes.js only infers them from the minions the Tavern offers); memory knows all
 // 5 from the first second of the game.
@@ -10,8 +10,11 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const WIN = process.platform === 'win32';   // Windows: native/hsmem.ps1 (PowerShell compiles native/hsmem.cs), read-only
-const HSMEM = WIN ? path.join(__dirname, '..', 'native', 'hsmem.ps1') : path.join(__dirname, '..', 'hsmem', 'hsmem');
+const WIN = process.platform === 'win32';   // Windows: native/win/hsmem.ps1 (PowerShell compiles native/win/hsmem.cs), read-only
+// Linux: native/linux/hsmem, else the old hand-built hsmem/hsmem (existing setcap installs); history.js imports this too
+const LINUX_HSMEM = path.join(__dirname, '..', 'native', 'linux', 'hsmem');
+const HSMEM = WIN ? path.join(__dirname, '..', 'native', 'win', 'hsmem.ps1')
+  : fs.existsSync(LINUX_HSMEM) ? LINUX_HSMEM : path.join(__dirname, '..', 'hsmem', 'hsmem');
 // TAG_RACE numbers (= reference-data Race enum) for the simulator's gameState.validTribes
 const RACE_ID = { UNDEAD: 11, MURLOC: 14, DEMON: 15, MECH: 17, ELEMENTAL: 18, BEAST: 20, PIRATE: 23, DRAGON: 24, QUILBOAR: 43, NAGA: 92, ABERRATION: 126 };
 
@@ -74,4 +77,4 @@ class MemRaces {
 
 const raceIds = (names) => names.map((n) => RACE_ID[n]).filter(Boolean);
 
-module.exports = { MemRaces, raceIds };
+module.exports = { MemRaces, raceIds, HSMEM };

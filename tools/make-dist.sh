@@ -4,13 +4,13 @@
 set -e
 cd "$(dirname "$(readlink -f "$0")")/.."
 OUT=dist/bg-sim
-rm -rf dist && mkdir -p $OUT/native $OUT/node_modules/@firestone-hs
+rm -rf dist && mkdir -p $OUT/native/linux $OUT/node_modules/@firestone-hs
 cp -r src overlay $OUT/
 rm -f $OUT/src/worker.js $OUT/src/pool.js $OUT/src/launcher.js
 cp native/bgsim.cpp native/Makefile $OUT/native/
 make -C native -s portable && mv native/bgsim.portable $OUT/native/bgsim
 # leaderboard hover helper (libX11 only); without it the feature is just off
-cp native/xcursor.c $OUT/native/ && make -C native -s xcursor && cp native/xcursor $OUT/native/xcursor
+cp native/linux/xcursor.c native/linux/Makefile $OUT/native/linux/ && make -C native/linux -s xcursor && cp native/linux/xcursor $OUT/native/linux/xcursor
 [ -f LICENSE ] && cp LICENSE $OUT/
 for f in INSTALL-Linux.md INSTALL-Linux.uk.md; do [ -f $f ] && cp $f $OUT/; done
 cp run.sh launch.sh dist-files/install.sh dist-files/README.md dist-files/THIRD_PARTY_NOTICES.txt $OUT/

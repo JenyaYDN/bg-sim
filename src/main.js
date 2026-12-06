@@ -44,7 +44,7 @@ const settings = {
   showBuffs: true,        // overlay strip with player-wide buffs (Tavern spells, Blood Gems, free refreshes, ...)
   showTribes: true,       // overlay strip with the lobby's minion types
   showHeroPick: true,     // average place above each hero in the hero pick
-  showPeek: true,         // pointer on an opponent's hero in the game's leaderboard: the board I last fought (Linux: native/xcursor)
+  showPeek: true,         // pointer on an opponent's hero in the game's leaderboard: the board I last fought (Linux: native/linux/xcursor)
   shareStats: false,      // send anonymous game + combat records to the community statistics (opt-in, src/share.js)
   shareAsked: false,      // the first-start question about sharing was answered (overlay/ConsentWindow.qml)
   language: 'auto',       // UI language: 'auto' (system locale) | 'uk' | 'en'
@@ -57,7 +57,7 @@ const settings = {
   ratingSource: 'ocr',    // 'ocr' (screen of the BG lobby) | 'hsmem' (memory reader, opt-in) | 'off'
 };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch {}
-// rating sources available on this platform: hsmem: Linux binary built by hand / Windows native/hsmem.ps1 (opt-in); OCR: native/wincap.ps1 on Windows
+// rating sources available on this platform: hsmem: Linux binary built by hand / Windows native/win/hsmem.ps1 (opt-in); OCR: native/win/wincap.ps1 on Windows
 const RATING_SOURCES = ['ocr', 'hsmem', 'off'];
 if (!RATING_SOURCES.includes(settings.ratingSource)) settings.ratingSource = RATING_SOURCES[0];
 // temp file + rename: two quick saves (slider drag) cannot interleave into broken JSON
@@ -278,7 +278,7 @@ async function main() {
       if (scan) lastScan = Date.now();
       const r = await readRating('after game', { scan }).catch(() => null);
       if (r && g.ratingBefore != null && r.rating !== g.ratingBefore) return; // History.attachRatingChange recorded it
-      if (Date.now() - t0 < 10 * 60 * 1000) setTimeout(poll, cheap && !IS_WIN ? 3000 : 20000); // Windows compiles hsmem.cs per call: no 3 s peeks
+      if (Date.now() - t0 < 10 * 60 * 1000) setTimeout(poll, cheap && !IS_WIN ? 3000 : 20000); // Windows compiles native/win/hsmem.cs per call: no 3 s peeks
     };
     setTimeout(poll, 3000);
   });
