@@ -54,11 +54,11 @@ const settings = {
   useNative: CFG.useNative, // C++ engine when it supports every card of the combat
   threads: CFG.threads,
   maxSims: CFG.total,     // simulations per combat (both engines)
-  ratingSource: 'ocr',    // 'ocr' (screen of the BG lobby) | 'hsmem' (memory reader, Linux) | 'off'
+  ratingSource: 'ocr',    // 'ocr' (screen of the BG lobby) | 'hsmem' (memory reader, opt-in) | 'off'
 };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch {}
-// rating sources available on this platform: hsmem is Linux-only (optional, built by hand); OCR: native/wincap.ps1 on Windows
-const RATING_SOURCES = IS_WIN ? ['ocr', 'off'] : ['ocr', 'hsmem', 'off'];
+// rating sources available on this platform: hsmem: Linux binary built by hand / Windows native/hsmem.ps1 (opt-in); OCR: native/wincap.ps1 on Windows
+const RATING_SOURCES = ['ocr', 'hsmem', 'off'];
 if (!RATING_SOURCES.includes(settings.ratingSource)) settings.ratingSource = RATING_SOURCES[0];
 // temp file + rename: two quick saves (slider drag) cannot interleave into broken JSON
 const saveSettings = () => {
@@ -454,7 +454,7 @@ async function main() {
   setInterval(pump, 100);
   pump();
 
-  // the lobby's minion types from memory (hsmem --races, Linux, read-only): all 5 known from the start of the game,
+  // the lobby's minion types from memory (hsmem --races, read-only): all 5 known from the start of the game,
   // for the overlay strip, the simulator (gameState.validTribes) and the history. A read that contradicts a type the
   // log has already proven belongs to an old game's GameState: dropped and read again.
   const memRaces = new MemRaces((m) => console.log('[bg-sim] ' + m));

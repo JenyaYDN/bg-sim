@@ -10,7 +10,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const HSMEM = path.join(__dirname, '..', 'hsmem', 'hsmem');
+const WIN = process.platform === 'win32';   // Windows: native/hsmem.ps1 (PowerShell compiles native/hsmem.cs), read-only
+const HSMEM = WIN ? path.join(__dirname, '..', 'native', 'hsmem.ps1') : path.join(__dirname, '..', 'hsmem', 'hsmem');
 // TAG_RACE numbers (= reference-data Race enum) for the simulator's gameState.validTribes
 const RACE_ID = { UNDEAD: 11, MURLOC: 14, DEMON: 15, MECH: 17, ELEMENTAL: 18, BEAST: 20, PIRATE: 23, DRAGON: 24, QUILBOAR: 43, NAGA: 92, ABERRATION: 126 };
 
@@ -21,12 +22,14 @@ class MemRaces {
     this.known = new Set(); // GameState objects of earlier games (a new game must not read an old one)
     this.busy = false;
     this.nextTry = 0;
-    this.available = process.platform === 'linux' && fs.existsSync(HSMEM);
+    this.available = (process.platform === 'linux' || WIN) && fs.existsSync(HSMEM);
   }
 
   run(args) {
     return new Promise((resolve) => {
-      execFile(HSMEM, args, { timeout: 180000, maxBuffer: 1 << 20 }, (err, stdout) => {
+      const [cmd, cargs] = WIN
+        ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', HSMEM, ...args]] : [HSMEM, args];
+      execFile(cmd, cargs, { timeout: 180000, maxBuffer: 1 << 20, windowsHide: true }, (err, stdout) => {
         let j = null;
         try { j = JSON.parse(stdout); } catch {}
         resolve(j || { error: err ? String(err.message).split('\n')[0] : 'no output' });

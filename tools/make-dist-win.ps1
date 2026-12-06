@@ -1,7 +1,7 @@
 # Builds the shareable Windows package:  dist\BG-Sim\  +  dist\BG-Sim-windows-x64.zip  (+ setup.exe if Inno Setup is installed)
 #   powershell -ExecutionPolicy Bypass -File tools\make-dist-win.ps1
 # Contents: our code + the C++ engine as WebAssembly + signed node.exe + signed Qt runtime (windeployqt).
-# NOT included: third-party battle simulators, src\pool.js / src\worker.js, hsmem (Linux memory reader),
+# NOT included: third-party battle simulators, src\pool.js / src\worker.js, hsmem binary (Linux memory reader; only hsmem.cs + hsmem.ps1 ship),
 # tools\, data\ (personal data), native\*.cpp sources.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Force "$OUT\native", "$OUT\node_modules\@firestone
 
 Write-Host '==> engine (WebAssembly)'
 cmd /c native\build-wasm.cmd; if ($LASTEXITCODE) { throw 'wasm build failed' }
-Copy-Item native\bgsim.wasm, native\wincap.ps1 "$OUT\native\"   # wincap.ps1: rating OCR helper (Windows OCR)
+Copy-Item native\bgsim.wasm, native\wincap.ps1, native\hsmem.cs, native\hsmem.ps1 "$OUT\native\"   # wincap.ps1: rating OCR helper (Windows OCR)
 
 Write-Host '==> code'
 Copy-Item -Recurse src "$OUT\src"
@@ -65,7 +65,7 @@ Write-Host '==> guard: nothing excluded may be in the package'
 $bad = @()
 if (Test-Path "$OUT\node_modules\@firestone-hs\simulate-bgs-battle") { $bad += 'simulate-bgs-battle package' }
 $bad += Get-ChildItem $OUT -Recurse -File | Where-Object { $_.Name -match '^(pool|worker)\.js$' -and $_.DirectoryName -eq "$OUT\src" } | ForEach-Object { $_.FullName }
-$bad += Get-ChildItem $OUT -Recurse | Where-Object { $_.Name -match 'hsmem' } | ForEach-Object { $_.FullName }
+$bad += Get-ChildItem $OUT -Recurse | Where-Object { $_.Name -match 'hsmem' -and $_.Name -notin 'hsmem.cs', 'hsmem.ps1' } | ForEach-Object { $_.FullName }
 $bad += Get-ChildItem "$OUT\src", "$OUT\overlay" -Recurse -File | Select-String -Pattern "require\(['""]@firestone-hs/simulate-bgs-battle" | ForEach-Object { $_.Path }
 # main.js may only *probe* for the simulator (require.resolve inside try), which fails without the package
 $bad = $bad | Where-Object { $_ -and $_ -notmatch 'src\\main\.js$' }

@@ -153,6 +153,18 @@ function side(board) {
     check('wincap cursor: position relative to a window', rows[0] && rows[0].ok && rows[0].w > 0 && Number.isInteger(rows[0].x), rows[0]);
     check('wincap cursor: no Hearthstone -> no-window', rows[1] && !rows[1].ok && rows[1].error === 'no-window', rows[1]);
   } catch (e) { check('wincap cursor', false, String(e.message)); }
+  // opt-in memory reader (native/hsmem.ps1 compiles native/hsmem.cs): --selftest scans this very process, so it proves that
+  // Defender/AMSI let the C# compile and that region enumeration + ReadProcessMemory work; no Hearthstone -> not-running
+  const hsmem = (args) => JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(APP, 'native', 'hsmem.ps1'), ...args],
+    { encoding: 'utf8', timeout: 120000 }).trim().split('\n').pop());
+  try {
+    const st = hsmem(['--selftest']);
+    check('hsmem selftest: compiles, finds its own marker in memory', st.selftest === true && st.found >= 1, st);
+  } catch (e) { check('hsmem selftest', false, String(e.message)); }
+  try {
+    const nr = hsmem([]);
+    check('hsmem: no Hearthstone -> not-running', nr.error === 'not-running', nr);
+  } catch (e) { check('hsmem not-running', false, String(e.message)); }
   await get(8787, '/quit', 'POST');
   for (let t = 0; t < 20 && await get(8787, '/status'); t++) await sleep(500);
 

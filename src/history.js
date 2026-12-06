@@ -10,7 +10,8 @@ const { DATA } = require('./paths');
 const GAMES = path.join(DATA, 'games.jsonl');
 const SESSION = path.join(DATA, 'session.json');   // legacy: last known rating
 const LAST_RATING = path.join(DATA, 'rating.json');
-const HSMEM = path.join(__dirname, '..', 'hsmem', 'hsmem');
+// Linux: the hsmem binary; Windows: native/hsmem.ps1 (PowerShell compiles native/hsmem.cs)
+const HSMEM = process.platform === 'win32' ? path.join(__dirname, '..', 'native', 'hsmem.ps1') : path.join(__dirname, '..', 'hsmem', 'hsmem');
 const { OcrRating, inBgLobby } = require('./ocr-rating');
 const { lobbyTribes, mainTribe } = require('./tribes');
 
@@ -119,7 +120,9 @@ class History {
   // Memory read: full discovery once per game process (~30 s), then a fast vtable-only scan (~15 s).
   runHsmem(args) {
     return new Promise((resolve) => {
-      execFile(HSMEM, args, { timeout: 120000, maxBuffer: 1 << 20 }, (err, stdout) => {
+      const [cmd, cargs] = process.platform === 'win32'
+        ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', HSMEM, ...args]] : [HSMEM, args];
+      execFile(cmd, cargs, { timeout: 120000, maxBuffer: 1 << 20, windowsHide: true }, (err, stdout) => {
         let j = null;
         try { j = JSON.parse(stdout); } catch {}
         resolve(j || { error: err ? String(err.message).split('\n')[0] : 'no output' });
