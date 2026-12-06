@@ -73,11 +73,16 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - run: sed -i "s|{{REPO}}|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|g" RELEASE_NOTES.md
+      # release page = downloads first, then only this version's notes (the full history stays in RELEASE_NOTES.md)
+      - run: |
+          sed -n '/^\*\*Downloads/,$p' RELEASE_NOTES.md > body.md
+          echo >> body.md
+          awk '/^## /{n++} n==1' RELEASE_NOTES.md >> body.md
+          sed -i -e "s|{{REPO}}|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|g" -e "s|{{TAG}}|$GITHUB_REF_NAME|g" body.md
       - uses: softprops/action-gh-release@v3
         with:
           name: BG Sim ${{ github.ref_name }}
-          body_path: RELEASE_NOTES.md
+          body_path: body.md
           files: |
             out/bg-sim-linux-x64.tar.gz
             out/BG-Sim-windows-x64.zip

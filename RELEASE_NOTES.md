@@ -118,7 +118,7 @@
 - Карти лише для Duos поки не підтримуються.
 
 **Downloads / Завантаження**
-- **Windows 10/11**: `BG-Sim-setup.exe` (installer / інсталятор) or `BG-Sim-windows-x64.zip`. Guide: [English]({{REPO}}/blob/main/INSTALL-Windows.md) · [Українська]({{REPO}}/blob/main/INSTALL-Windows.uk.md)
-- **Linux x64**: `bg-sim-linux-x64.tar.gz`. Guide: [English]({{REPO}}/blob/main/INSTALL-Linux.md) · [Українська]({{REPO}}/blob/main/INSTALL-Linux.uk.md)
+- **Windows 10/11**: [BG-Sim-setup.exe]({{REPO}}/releases/download/{{TAG}}/BG-Sim-setup.exe) (installer / інсталятор) or [BG-Sim-windows-x64.zip]({{REPO}}/releases/download/{{TAG}}/BG-Sim-windows-x64.zip). Guide: [English]({{REPO}}/blob/main/INSTALL-Windows.md) · [Українська]({{REPO}}/blob/main/INSTALL-Windows.uk.md)
+- **Linux x64**: [bg-sim-linux-x64.tar.gz]({{REPO}}/releases/download/{{TAG}}/bg-sim-linux-x64.tar.gz). Guide: [English]({{REPO}}/blob/main/INSTALL-Linux.md) · [Українська]({{REPO}}/blob/main/INSTALL-Linux.uk.md)
 
 Restart Hearthstone after installing. / Після встановлення перезапусти Hearthstone.
