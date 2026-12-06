@@ -5,42 +5,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BG Sim — Hearthstone Battlegrounds combat predictor</title>
 <meta name="description" content="Free overlay for Hearthstone Battlegrounds: win / tie / loss odds and damage for every combat, rating and game history. Windows and Linux.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://jenyaydn.github.io/bg-sim/">
+<meta property="og:title" content="BG Sim — Hearthstone Battlegrounds combat predictor">
+<meta property="og:description" content="Free overlay: win / tie / loss odds and damage for every combat, right above the board. Windows and Linux.">
+<meta property="og:image" content="https://jenyaydn.github.io/bg-sim/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon.png">
+<script>
+  // language before the first paint (no English flash for Ukrainian visitors): saved choice, else the browser's
+  (() => {
+    let l = null; try { l = localStorage.getItem('lang'); } catch {}
+    document.documentElement.lang = l || (/^uk\b/i.test(navigator.language) ? 'uk' : 'en');
+  })();
+</script>
 <style>
   :root { --bg: #0f1115; --surface: #15181d; --raised: #1e232a; --line: #272d35; --ink: #eef1f5; --ink2: #9aa3ae;
-          --gold: #e8b64c; --win: #0aac23; --loss: #dc3c3d; }
+          --gold: #e8b64c; --win: #0aac23; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   a { color: var(--gold); }
   main { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; }
-  /* bilingual: one page, the <html lang> decides which spans show */
+  /* bilingual: one page, <html lang> decides which elements show; <html data-os> which download hints show */
   html[lang="uk"] .en, html[lang="en"] .uk { display: none; }
+  .win-only, .mac-only, .phone-only { display: none; }
+  html[data-os="win"] .win-only, html[data-os="mac"] .mac-only, html[data-os="other"] .phone-only { display: block; }
   header { display: flex; align-items: center; gap: 12px; }
   header img { width: 40px; height: 40px; border-radius: 9px; }
   header b { font-size: 20px; }
   .lang { margin-left: auto; display: flex; gap: 4px; }
   .lang button { background: none; border: 1px solid var(--line); color: var(--ink2); border-radius: 6px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 14px; }
   .lang button[aria-pressed="true"] { color: var(--ink); border-color: var(--gold); }
-  .hero { text-align: center; padding: 48px 0 24px; }
+  .hero { text-align: center; padding: 44px 0 8px; }
   h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; margin: 0 0 12px; }
-  .sub { color: var(--ink2); font-size: 18px; max-width: 640px; margin: 0 auto 28px; }
+  .sub { color: var(--ink2); font-size: 18px; max-width: 640px; margin: 0 auto 26px; }
+  .cta { text-align: center; }
   .dl { display: inline-block; background: var(--gold); color: #1a1406; font-weight: 700; font-size: 18px; text-decoration: none;
         padding: 14px 28px; border-radius: 12px; }
   .dl:hover { filter: brightness(1.08); }
   .dl:focus-visible, .lang button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-  .meta { color: var(--ink2); font-size: 14px; margin-top: 12px; }
-  .shot { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); }
-  .wide { margin: 32px 0 8px; }
-  .cap { color: var(--ink2); font-size: 14px; text-align: center; margin: 6px 0 0; }
-  h2 { font-size: 24px; margin: 48px 0 16px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
-  .card h3 { margin: 0 0 6px; font-size: 17px; }
-  .card p { margin: 0; color: var(--ink2); }
-  .two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
+  .meta { color: var(--ink2); font-size: 14px; margin: 10px 0 0; }
+  .hint { max-width: 520px; margin: 12px auto 0; font-size: 14px; color: var(--ink2); background: var(--raised);
+          border-left: 3px solid var(--gold); border-radius: 8px; padding: 8px 12px; text-align: left; }
+  .shot { display: block; max-width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); }
+  .bar { width: 760px; margin: 32px auto 0; }
+  .cap { color: var(--ink2); font-size: 14px; text-align: center; margin: 8px 0 0; }
+  h2 { font-size: 24px; margin: 56px 0 8px; }
+  /* feature rows: picture next to its text, alternating sides */
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; padding: 28px 0; border-bottom: 1px solid var(--line); }
+  .row:last-of-type { border-bottom: 0; }
+  .row.flip .pic { order: 2; }
+  .row h3 { margin: 0 0 8px; font-size: 20px; }
+  .row p { margin: 0; color: var(--ink2); }
+  .pic { display: flex; justify-content: center; }
+  .pic .shot { max-height: 420px; width: auto; }
+  @media (max-width: 720px) { .row { grid-template-columns: 1fr; gap: 14px; } .row.flip .pic { order: 0; } }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
   @media (max-width: 720px) { .two { grid-template-columns: 1fr; } }
+  h3 { font-size: 18px; }
   ol { padding-left: 20px; } li { margin: 6px 0; }
+  code { background: var(--raised); border-radius: 4px; padding: 1px 5px; }
   .note { background: var(--raised); border-left: 3px solid var(--gold); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  .note p { margin: 0 0 8px; } .note p:last-child { margin: 0; }
+  .end { text-align: center; margin-top: 56px; padding: 32px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+  .end h2 { margin: 0 0 16px; }
   footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--line); margin-top: 48px; padding-top: 16px; }
 </style>
 </head>
@@ -61,40 +91,79 @@
       <span class="uk">Безкоштовний оверлей для Hearthstone Battlegrounds: шанс перемоги, нічиєї й поразки, очікувана шкода та летальні шанси — для кожного бою, прямо над столом.</span>
       <span class="en">A free overlay for Hearthstone Battlegrounds: win, tie and loss odds, expected damage and lethal chances for every combat, right above the board.</span>
     </p>
-    <a class="dl" id="dl" href="https://github.com/JenyaYDN/bg-sim/releases/latest/download/BG-Sim-setup.exe">
-      <span class="uk">Завантажити</span><span class="en">Download</span> <span id="os">— Windows</span>
-    </a>
-    <p class="meta">
-      <span id="other"></span>
-      · <a href="https://github.com/JenyaYDN/bg-sim/releases/latest"><span class="uk">усі файли й зміни</span><span class="en">all files and changes</span></a>
-    </p>
-    <img class="shot wide" src="img/bar.webp" width="1100" height="120"
-         alt="Prediction bar above the opponent's portrait: 46.3% win, 12.1% tie, 41.6% loss, damage 7.1 / 8.4">
-    <p class="cap"><span class="uk">Прогноз над портретом суперника на початку кожного бою</span><span class="en">The prediction above the opponent's portrait at the start of every combat</span></p>
+    <div class="cta">
+      <a class="dl" href="https://github.com/JenyaYDN/bg-sim/releases/latest/download/BG-Sim-setup.exe">
+        <span class="uk">Завантажити</span><span class="en">Download</span> <span class="os">— Windows</span>
+      </a>
+      <p class="meta"><span class="info">Windows 10/11 · Linux</span><span class="other"></span>
+        · <a href="https://github.com/JenyaYDN/bg-sim/releases/latest"><span class="uk">усі файли й зміни</span><span class="en">all files and changes</span></a></p>
+      <p class="hint win-only">
+        <span class="uk">Windows може показати «Windows захистив ваш ПК» — натисни <b>Докладніше → Виконати все одно</b>. Програма не підписана платним сертифікатом; її код відкритий.</span>
+        <span class="en">Windows may show "Windows protected your PC" — click <b>More info → Run anyway</b>. The app isn't signed with a paid certificate; its code is open.</span>
+      </p>
+      <p class="hint phone-only">
+        <span class="uk">BG Sim працює на комп'ютері, поруч із грою: відкрий цю сторінку на ПК з Windows 10/11 або Linux.</span>
+        <span class="en">BG Sim runs on a computer, next to the game: open this page on a Windows 10/11 or Linux PC.</span>
+      </p>
+      <p class="hint mac-only">
+        <span class="uk">macOS поки не підтримується — є версії для Windows 10/11 і Linux.</span>
+        <span class="en">macOS isn't supported yet — there are versions for Windows 10/11 and Linux.</span>
+      </p>
+    </div>
+    <img class="shot bar" src="img/bar.webp" width="636" height="120"
+         alt="Prediction bar above the opponent's portrait: 46.3% win, 12.1% tie, 41.6% loss, expected damage 7.1 to you and 8.4 to the opponent">
+    <p class="cap"><span class="uk">Так прогноз виглядає в грі: над портретом суперника, на початку кожного бою</span><span class="en">How the prediction looks in the game: above the opponent's portrait, at the start of every combat</span></p>
   </section>
 
   <h2><span class="uk">Що вміє</span><span class="en">What it does</span></h2>
-  <div class="grid">
-    <div class="card"><h3><span class="uk">Прогноз бою</span><span class="en">Combat prediction</span></h3>
-      <p><span class="uk">Власний рушій симулює бій сотні тисяч разів за секунду і показує шанси та шкоду.</span><span class="en">Its own engine simulates the fight hundreds of thousands of times a second and shows the odds and damage.</span></p></div>
-    <div class="card"><h3><span class="uk">Рейтинг та історія</span><span class="en">Rating and history</span></h3>
-      <p><span class="uk">Зміна рейтингу за гру й сесію, середнє місце, топ-4, ваші герої.</span><span class="en">Rating change per game and session, average place, top 4, your heroes.</span></p></div>
-    <div class="card"><h3><span class="uk">Бафи й типи лобі</span><span class="en">Buffs and lobby types</span></h3>
-      <p><span class="uk">Заклинання таверни, Самоцвіти, атака нежиті — і п'ять типів істот цього лобі.</span><span class="en">Tavern spells, Blood Gems, Undead attack — and the five minion types of this lobby.</span></p></div>
-    <div class="card"><h3><span class="uk">Solo і Duos</span><span class="en">Solo and Duos</span></h3>
-      <p><span class="uk">У Duos прогноз враховує столи обох команд.</span><span class="en">In Duos the prediction includes both teams' boards.</span></p></div>
-  </div>
 
-  <div class="two" style="margin-top:24px">
-    <div>
-      <img class="shot" src="img/panels.webp" width="760" height="290" loading="lazy"
-           alt="Last combat panel (won, chance was 46.3%) and session statistics with rating 6202">
-      <img class="shot" src="img/buffs.webp" width="1100" height="190" loading="lazy" style="margin-top:16px"
-           alt="Buff strip: Tavern spells +14/+14, Blood Gem 6/6, free refresh, Undead attack +37, Pirates, Automatons">
+  <section class="row">
+    <div class="pic">
+      <img class="shot uk" src="img/combat-uk.webp" width="340" height="266" loading="lazy" alt="Панель останнього бою: перемога, шанс був 46.3%, прогноз і шкода">
+      <img class="shot en" src="img/combat-en.webp" width="340" height="266" loading="lazy" alt="Last combat panel: won, chance was 46.3%, prediction and damage">
     </div>
-    <img class="shot" src="img/settings.webp" width="518" height="655" loading="lazy"
-         alt="Settings window, Panels tab: prediction, buffs, lobby types, hero pick, opponent board, rating">
-  </div>
+    <div>
+      <h3><span class="uk">Прогноз кожного бою</span><span class="en">A prediction for every combat</span></h3>
+      <p><span class="uk">Власний рушій прокручує бій сотні тисяч разів за секунду: шанс перемоги, нічиєї й поразки, скільки шкоди отримаєш ти і суперник, шанс летального удару. Після бою видно, чим він закінчився і який шанс давав прогноз. У Duos враховуються столи обох команд.</span>
+         <span class="en">Its own engine plays the fight hundreds of thousands of times a second: win, tie and loss odds, how much damage you and your opponent take, lethal chances. After the fight you see how it ended and what the prediction gave it. In Duos both teams' boards count.</span></p>
+    </div>
+  </section>
+
+  <section class="row flip">
+    <div class="pic">
+      <img class="shot uk" src="img/session-uk.webp" width="305" height="246" loading="lazy" alt="Панель сесії: рейтинг 6202, +52, середнє місце 3.30, останні герої">
+      <img class="shot en" src="img/session-en.webp" width="305" height="246" loading="lazy" alt="Session panel: rating 6202, +52, average place 3.30, last heroes">
+    </div>
+    <div>
+      <h3><span class="uk">Рейтинг та історія</span><span class="en">Rating and history</span></h3>
+      <p><span class="uk">Зміна рейтингу після кожної гри й за сесію, середнє місце, топ-4, перемоги — і з якими героями ти грав найкраще.</span>
+         <span class="en">Rating change after every game and per session, average place, top 4, wins — and which heroes worked best for you.</span></p>
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="pic">
+      <img class="shot uk" src="img/buffs-uk.webp" width="420" height="46" loading="lazy" alt="Смуга бафів: заклинання +5/+5, Самоцвіт 3/4, безкоштовні реролли 2, атака нежиті +6">
+      <img class="shot en" src="img/buffs-en.webp" width="420" height="46" loading="lazy" alt="Buff strip: Tavern spells +5/+5, Blood Gem 3/4, free refreshes 2, Undead attack +6">
+    </div>
+    <div>
+      <h3><span class="uk">Бафи й типи лобі</span><span class="en">Buffs and lobby types</span></h3>
+      <p><span class="uk">Заклинання таверни, Самоцвіти, атака нежиті, безкоштовні реролли — лише ті, що стосуються твоїх істот. І п'ять типів істот цього лобі.</span>
+         <span class="en">Tavern spells, Blood Gems, Undead attack, free refreshes — only the ones that matter for your minions. And the five minion types of this lobby.</span></p>
+    </div>
+  </section>
+
+  <section class="row flip">
+    <div class="pic">
+      <img class="shot uk" src="img/settings-uk.webp" width="518" height="655" loading="lazy" alt="Вікно налаштувань, вкладка Панелі">
+      <img class="shot en" src="img/settings-en.webp" width="518" height="655" loading="lazy" alt="Settings window, Panels tab">
+    </div>
+    <div>
+      <h3><span class="uk">Налаштуй під себе</span><span class="en">Make it yours</span></h3>
+      <p><span class="uk">Кожну панель можна ввімкнути, вимкнути й пересунути. Українська та англійська. Програма оновлюється сама.</span>
+         <span class="en">Every panel can be switched on, off and moved. English and Ukrainian. The app updates itself.</span></p>
+    </div>
+  </section>
 
   <h2><span class="uk">Встановлення</span><span class="en">Install</span></h2>
   <div class="two">
@@ -102,8 +171,8 @@
       <h3>Windows 10 / 11</h3>
       <ol>
         <li><span class="uk">Завантаж <b>BG-Sim-setup.exe</b> і запусти.</span><span class="en">Download <b>BG-Sim-setup.exe</b> and run it.</span></li>
-        <li><span class="uk">Якщо Windows покаже «Windows захистив ваш ПК» — натисни <b>Докладніше → Виконати все одно</b>. Програма не підписана платним сертифікатом; її код відкритий на GitHub.</span>
-            <span class="en">If Windows shows "Windows protected your PC", click <b>More info → Run anyway</b>. The app isn't signed with a paid certificate; its code is open on GitHub.</span></li>
+        <li><span class="uk">Якщо Windows покаже «Windows захистив ваш ПК» — <b>Докладніше → Виконати все одно</b>.</span>
+            <span class="en">If Windows shows "Windows protected your PC" — <b>More info → Run anyway</b>.</span></li>
         <li><span class="uk">Перезапусти Hearthstone — і грай.</span><span class="en">Restart Hearthstone and play.</span></li>
       </ol>
     </div>
@@ -112,18 +181,28 @@
       <ol>
         <li><span class="uk">Завантаж</span><span class="en">Download</span>
             <a href="https://github.com/JenyaYDN/bg-sim/releases/latest/download/bg-sim-linux-x64.tar.gz">bg-sim-linux-x64.tar.gz</a>.</li>
-        <li><span class="uk">Розпакуй і запусти <code>./install.sh</code>.</span><span class="en">Unpack it and run <code>./install.sh</code>.</span></li>
+        <li><span class="uk">Розпакуй, зайди в папку <code>bg-sim</code> і запусти <code>./install.sh</code>.</span>
+            <span class="en">Unpack it, go into the <code>bg-sim</code> folder and run <code>./install.sh</code>.</span></li>
         <li><a href="https://github.com/JenyaYDN/bg-sim/blob/main/INSTALL-Linux.md"><span class="uk">Докладна інструкція</span><span class="en">Full guide</span></a></li>
       </ol>
     </div>
   </div>
-  <p><span class="uk">Програма оновлюється сама: нова версія пропонується в налаштуваннях.</span><span class="en">The app updates itself: a new version is offered in the settings.</span></p>
 
   <h2><span class="uk">Безпека і приватність</span><span class="en">Safety and privacy</span></h2>
   <div class="note">
-    <span class="uk">BG Sim <b>лише читає</b> лог гри та, у лобі Battlegrounds, число рейтингу на екрані. Він нічого не змінює в грі, не натискає за вас і не надсилає даних без вашої згоди. Анонімну статистику (герой, місце, рейтинг з точністю до тисячі) можна ввімкнути при першому запуску — або ні.</span>
-    <span class="en">BG Sim <b>only reads</b> the game's log file and, in the Battlegrounds lobby, the rating number on screen. It changes nothing in the game, never clicks for you and sends no data without your consent. Anonymous statistics (hero, place, rating rounded to 1000) are opt-in on the first start.</span>
+    <p><span class="uk">BG Sim <b>лише читає</b>: лог гри, число рейтингу на екрані лобі Battlegrounds і позицію мишки (для підказок над списком героїв). На Linux за бажанням — ще пам'ять гри, теж лише читання. Він нічого не змінює в грі й нічого не натискає за тебе.</span>
+       <span class="en">BG Sim <b>only reads</b>: the game's log, the rating number on the Battlegrounds lobby screen and the mouse position (for hints over the hero list). On Linux, optionally, the game's memory too — also read-only. It changes nothing in the game and never clicks for you.</span></p>
+    <p><span class="uk">Дані про твої ігри надсилаються лише за твоєю згодою (анонімна статистика: герой, місце, рейтинг з точністю до тисячі — питає при першому запуску). Сама програма звертається тільки до GitHub (перевірка оновлень) і до бази карт.</span>
+       <span class="en">Data about your games is sent only with your consent (anonymous statistics: hero, place, rating rounded to 1000 — asked on the first start). The app itself only contacts GitHub (update checks) and the card database.</span></p>
   </div>
+
+  <section class="end cta">
+    <h2><span class="uk">Готовий спробувати?</span><span class="en">Ready to try it?</span></h2>
+    <a class="dl" href="https://github.com/JenyaYDN/bg-sim/releases/latest/download/BG-Sim-setup.exe">
+      <span class="uk">Завантажити</span><span class="en">Download</span> <span class="os">— Windows</span>
+    </a>
+    <p class="meta"><span class="info">Windows 10/11 · Linux</span><span class="other"></span></p>
+  </section>
 
   <footer>
     <a href="https://github.com/JenyaYDN/bg-sim">GitHub</a> · GPL-3.0 ·
@@ -132,25 +211,33 @@
   </footer>
 </main>
 <script>
-  // language: saved choice, else the browser's (Ukrainian browser -> Ukrainian page)
+  const $$ = (q) => document.querySelectorAll(q);
   const pick = (l) => {
     document.documentElement.lang = l;
-    for (const b of document.querySelectorAll('.lang button')) b.setAttribute('aria-pressed', String(b.dataset.l === l));
+    for (const b of $$('.lang button')) b.setAttribute('aria-pressed', String(b.dataset.l === l));
     try { localStorage.setItem('lang', l); } catch {}
   };
-  let saved = null; try { saved = localStorage.getItem('lang'); } catch {}
-  pick(saved || (/^uk\b/i.test(navigator.language) ? 'uk' : 'en'));
-  for (const b of document.querySelectorAll('.lang button')) b.onclick = () => pick(b.dataset.l);
+  pick(document.documentElement.lang);
+  for (const b of $$('.lang button')) b.onclick = () => pick(b.dataset.l);
 
-  // the big button downloads the file for this system; the other system gets a small link
+  // the big buttons download the file for this system; the other system gets a small link
+  const ua = navigator.userAgent;
+  const os = /Android|iPhone|iPad/i.test(ua) ? 'other' : /Mac/i.test(ua) ? 'mac' : /Linux/i.test(ua) ? 'linux' : 'win';
+  document.documentElement.dataset.os = os;
   const R = 'https://github.com/JenyaYDN/bg-sim/releases/latest/download/';
-  const linux = /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
-  const win = { href: R + 'BG-Sim-setup.exe', name: 'Windows' }, lin = { href: R + 'bg-sim-linux-x64.tar.gz', name: 'Linux' };
-  const [main, alt] = linux ? [lin, win] : [win, lin];
-  document.getElementById('dl').href = main.href;
-  document.getElementById('os').textContent = '— ' + main.name;
-  const a = document.createElement('a'); a.href = alt.href; a.textContent = alt.name;
-  document.getElementById('other').append(a);
+  const win = { file: 'BG-Sim-setup.exe', name: 'Windows' }, lin = { file: 'bg-sim-linux-x64.tar.gz', name: 'Linux' };
+  const [main, alt] = os === 'linux' ? [lin, win] : [win, lin];
+  for (const a of $$('a.dl')) a.href = R + main.file;
+  for (const s of $$('.os')) s.textContent = '— ' + main.name;
+  for (const s of $$('.other')) { const a = document.createElement('a'); a.href = R + alt.file; a.textContent = alt.name; s.append(' · ', a); }
+
+  // version and size of what the button downloads (the static text stays if GitHub doesn't answer)
+  fetch('https://api.github.com/repos/JenyaYDN/bg-sim/releases/latest').then((r) => r.ok ? r.json() : null).then((rel) => {
+    const asset = rel && (rel.assets || []).find((x) => x.name === main.file);
+    if (!asset) return;
+    const text = `${rel.tag_name} · ${Math.round(asset.size / 1048576)} MB · ${main.name === 'Windows' ? 'Windows 10/11' : 'Linux x64'}`;
+    for (const s of $$('.info')) s.textContent = text;
+  }).catch(() => {});
 </script>
 </body>
 </html>
