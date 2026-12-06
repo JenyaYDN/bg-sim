@@ -80,7 +80,7 @@ public static class HsMem {
     MBI m; int sz = Marshal.SizeOf(typeof(MBI));
     while (VirtualQueryEx(hProc, (IntPtr)(long)addr, out m, (IntPtr)sz) != IntPtr.Zero) {
       ulong lo = (ulong)(long)m.BaseAddress, hi = lo + m.RegionSize;
-      bool readable = (m.Protect & 0xEE) != 0 && (m.Protect & 0x101) == 0;
+      bool readable = (m.Protect & 0xEE) != 0 && (m.Protect & 0x701) == 0; // also skip NOCACHE/WRITECOMBINE (GPU memory, slow)
       if (m.State == 0x1000 && readable) AddRegion(lo, hi, (m.Protect & 0xCC) != 0);
       if (hi <= addr || hi >= 0x7FFFFFFF0000UL) break;
       addr = hi;
@@ -321,8 +321,10 @@ public static class HsMem {
     return "{\"selftest\":true,\"found\":" + found.Count + ",\"regions\":" + regs.Count + "}";
   }
 
+  // shortcut: the process handle is never closed, the OS closes it when this one-call process exits; close it if this becomes a persistent helper
   public static string Run(string[] args) {
     o = new StringBuilder();
+    if (IntPtr.Size != 8) return "{\"error\":\"32-bit-powershell\"}"; // MBI layout and addresses assume 64-bit
     if (args.Length > 0 && args[0] == "--selftest") return SelfTest();
     win = Environment.OSVersion.Platform == PlatformID.Win32NT;
     bool fast = args.Length > 0 && args[0] == "--fast";

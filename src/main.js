@@ -278,7 +278,7 @@ async function main() {
       if (scan) lastScan = Date.now();
       const r = await readRating('after game', { scan }).catch(() => null);
       if (r && g.ratingBefore != null && r.rating !== g.ratingBefore) return; // History.attachRatingChange recorded it
-      if (Date.now() - t0 < 10 * 60 * 1000) setTimeout(poll, history.source === 'hsmem' && history.memCache?.slots ? 3000 : 20000);
+      if (Date.now() - t0 < 10 * 60 * 1000) setTimeout(poll, cheap && !IS_WIN ? 3000 : 20000); // Windows compiles hsmem.cs per call: no 3 s peeks
     };
     setTimeout(poll, 3000);
   });
@@ -462,6 +462,7 @@ async function main() {
   gs.on('game-start', () => { memGame++; memRaces.forget(memObj); memObj = null; });
   if (memRaces.available) setInterval(async () => {
     if (!live || !state.inGame) return;
+    if (IS_WIN && settings.ratingSource !== 'hsmem') return; // Windows: memory reading only when the user chose it
     const logT = lobbyTribes(gs.lobbyMinions(), cards);
     if (gs.lobby) {
       if (logT.every((t) => gs.lobby.tribes.includes(t))) return;
