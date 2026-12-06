@@ -1,3 +1,25 @@
+## v0.5.0 — Duos boards, reliability and security
+
+**English**
+- **Security and reliability review**: an audit of the app, the updater and the combat engine, with fixes. Updating is recommended.
+- **Updates**: a downloaded update must pass its checksum, and if installing it fails halfway, the previous version is put back.
+- **History and settings**: a damaged line no longer hides the rest of your game history; settings are saved safely; a failed save no longer stops BG Sim.
+- **Combat engine**: fixes for Deathstrider and golden Monstrous Macaw, stricter checks of its input, faster simulations on simple boards.
+- **Duos**: the prediction shows whether both teams' boards are exact (⇄ 4/4) or partly taken from an earlier combat; places in hero pick are coloured for 1–4.
+- **Prediction panel**: cleaner damage line (a direction with no damage is hidden), "chance was" on one line.
+- **Rating**: a rating change is no longer credited to a friendly or Duos game played after a ranked one.
+- **Linux, optional**: `hsmem` reads the rating and lobby types from the game's memory, read-only (source only; see README).
+
+**Українська**
+- **Перевірка безпеки й надійності**: аудит програми, оновлювача й рушія боїв з виправленнями. Рекомендовано оновитися.
+- **Оновлення**: завантажене оновлення має пройти перевірку контрольної суми, а якщо встановлення зірветься посередині — повертається попередня версія.
+- **Історія й налаштування**: пошкоджений рядок більше не ховає решту історії ігор; налаштування зберігаються надійно; помилка збереження більше не зупиняє BG Sim.
+- **Рушій боїв**: виправлено Deathstrider і золотого Monstrous Macaw, суворіша перевірка вхідних даних, швидші симуляції на простих столах.
+- **Duos**: прогноз показує, чи обидва столи команд точні (⇄ 4/4), чи частково взяті з попереднього бою; місця у виборі героя забарвлюються для 1–4.
+- **Панель прогнозу**: чистіший рядок шкоди (напрям без шкоди прихований), «шанс був» в один рядок.
+- **Рейтинг**: зміна рейтингу більше не приписується дружній чи Duos-грі, зіграній після рангової.
+- **Linux, необов'язково**: `hsmem` читає рейтинг і типи лобі з пам'яті гри, лише читання (тільки код; див. README).
+
 ## v0.4.0 — opponent boards, average places
 
 **English**
